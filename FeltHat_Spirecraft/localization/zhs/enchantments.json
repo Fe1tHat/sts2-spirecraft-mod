@@ -1,0 +1,70 @@
+﻿{
+  "SWEEPING_EDGE.title": "横扫之刃",
+  "SWEEPING_EDGE.description": "对所有其他敌人造成伤害。",
+  "SWEEPING_EDGE.extraCardText": "对所有其他敌人造成{SplashPercent}%伤害",
+
+  "BANE_OF_ARTHROPODS.title": "节肢杀手",
+  "BANE_OF_ARTHROPODS.description": "对节肢类怪物额外造成伤害，并施加缓慢。",
+  "BANE_OF_ARTHROPODS.extraCardText": "对节肢类怪物额外造成{BonusDamage}点伤害，并施加缓慢",
+
+  "SMITE.title": "亡灵杀手",
+  "SMITE.description": "对亡灵类怪物额外造成伤害。",
+  "SMITE.extraCardText": "对亡灵类怪物额外造成{BonusDamage}点伤害",
+
+  "FIRE_ASPECT.title": "火焰附加",
+  "FIRE_ASPECT.description": "攻击给予{BurningStacks}层燃烧。",
+  "FIRE_ASPECT.extraCardText": "攻击给予{BurningStacks}层燃烧",
+
+  "UNBREAKING.title": "耐久",
+  "UNBREAKING.description": "打出后有概率不被消耗。",
+  "UNBREAKING.extraCardText": "打出后{ExhaustChancePercent}%概率消耗",
+
+  "LOOTING.title": "抢夺",
+  "LOOTING.description": "斩杀时，有概率额外获得药水、金币、卡牌奖励。",
+  "LOOTING.extraCardText": "斩杀时，每种奖励有{ProcChancePercent}%概率额外获得{BuffStacks}份",
+
+  "INFINITY.title": "无限",
+  "INFINITY.description": "当前能量大于等于此牌耗能时，本次打出此牌耗能下降为0。",
+  "INFINITY.extraCardText": "当前能量大于等于此牌耗能时，本次打出此牌耗能下降为0",
+
+  "CHANNELING.title": "引雷",
+  "CHANNELING.description": "生成1颗闪电充能球。",
+  "CHANNELING.extraCardText": "生成1颗闪电充能球",
+
+  "QUICK_CHARGE.title": "快速装填",
+  "QUICK_CHARGE.description": "打出后回到抽牌堆顶部。",
+  "QUICK_CHARGE.extraCardText": "打出后回到抽牌堆顶部",
+
+  "LOYALTY.title": "忠诚",
+  "LOYALTY.description": "每回合前{MaxReturnPerTurn}次打出后返回手牌。",
+  "LOYALTY.extraCardText": "本回合还可返回手牌{UsesPerTurn}次",
+
+  "MULTISHOT.title": "多重射击",
+  "MULTISHOT.description": "打出后重放1次。",
+
+  "KNOCKBACK.title": "击退",
+  "KNOCKBACK.description": "使敌人在本回合中失去{StrengthLoss}点力量。",
+  "KNOCKBACK.extraCardText": "使敌人在本回合中失去{StrengthLoss}点力量",
+
+  "BREACH.title": "破甲",
+  "BREACH.description": "去除敌人身上{BlockBreakPercent}%的格挡值。",
+  "BREACH.extraCardText": "去除敌人身上{BlockBreakPercent}%的格挡值。",
+
+  "PIERCING.title": "穿透",
+  "PIERCING.description": "无视怪物格挡。",
+  "PIERCING.extraCardText": "无视目标格挡",
+
+  "IMPALING.title": "穿刺",
+  "IMPALING.description": "对水生类怪物额外造成伤害。",
+  "IMPALING.extraCardText": "对水生类怪物额外造成{BonusDamage}点伤害",
+
+  "FROST_WALKER.title": "冰霜行者",
+  "FROST_WALKER.description": "生成1颗冰霜充能球。",
+  "FROST_WALKER.extraCardText": "生成1颗冰霜充能球",
+
+  "CURSE_OF_VANISHING.title": "消失诅咒",
+  "CURSE_OF_VANISHING.description": "战斗后从你的牌组中移除。",
+  "CURSE_OF_VANISHING.extraCardText": "战斗后从你的牌组中移除",
+
+  "ENCHANTED_BOOK_TOOLTIP_TITLE": "{Name} {Level}"
+}

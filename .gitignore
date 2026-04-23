@@ -30,6 +30,10 @@ project.nuget.cache
 *.log
 *.tmp
 *.cache
+obj_tmp*/
+
+# Auto-generated legacy mirror files (generated from Assets at mod init)
+images/ui/rest_site/option_spcraft_mining.png
 
 # OS files
 .DS_Store

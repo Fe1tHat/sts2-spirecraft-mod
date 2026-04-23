@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using FeltHat.Spirecraft.Scripts.Infrastructure.Persistence;
 using FeltHat.Spirecraft.Scripts.Rewards;
 using Godot;
 using HarmonyLib;
@@ -232,19 +233,18 @@ namespace FeltHat.Spirecraft.Scripts.Currency
             {
                 string json = File.ReadAllText(path);
 
-                List<PersistedBookItem> data = JsonSerializer.Deserialize<List<PersistedBookItem>>(json);
+                List<EnchantmentPersistenceAdapter.PersistedBookRef> data =
+                    JsonSerializer.Deserialize<List<EnchantmentPersistenceAdapter.PersistedBookRef>>(json);
                 if (data != null)
                 {
-                    foreach (PersistedBookItem item in data)
+                    foreach (EnchantmentPersistenceAdapter.PersistedBookRef item in data)
                     {
-                        if (!Enum.TryParse(item.Kind, out EnchantedBookKind kind))
+                        if (!EnchantmentPersistenceAdapter.TryFromPersistedBookRef(item, out EnchantedBookItem book))
                         {
                             continue;
                         }
 
-                        int max = EnchantedBookCatalog.GetMaxLevel(kind);
-                        int level = Math.Max(1, Math.Min(item.Level, max));
-                        _committedSlots.Add(new EnchantedBookItem(kind, level));
+                        _committedSlots.Add(book);
                         if (_committedSlots.Count >= CapacityValue)
                         {
                             break;
@@ -254,17 +254,49 @@ namespace FeltHat.Spirecraft.Scripts.Currency
                     return;
                 }
 
+                // 旧档兼容：[{ kind, level }]。
+                List<LegacyPersistedBookItem> legacy = JsonSerializer.Deserialize<List<LegacyPersistedBookItem>>(json);
+                if (legacy != null)
+                {
+                    foreach (LegacyPersistedBookItem item in legacy)
+                    {
+                        var refData = new EnchantmentPersistenceAdapter.PersistedBookRef
+                        {
+                            LegacyKind = item.Kind,
+                            Level = item.Level
+                        };
+                        if (!EnchantmentPersistenceAdapter.TryFromPersistedBookRef(refData, out EnchantedBookItem book))
+                        {
+                            continue;
+                        }
+
+                        _committedSlots.Add(book);
+                        if (_committedSlots.Count >= CapacityValue)
+                        {
+                            break;
+                        }
+                    }
+
+                    return;
+                }
+
+                // 更旧档兼容：[ "KindName" ]，默认按该附魔最大等级恢复。
                 List<string> oldData = JsonSerializer.Deserialize<List<string>>(json);
                 if (oldData != null)
                 {
                     foreach (string s in oldData)
                     {
-                        if (!Enum.TryParse(s, out EnchantedBookKind kind))
+                        var refData = new EnchantmentPersistenceAdapter.PersistedBookRef
+                        {
+                            LegacyKind = s,
+                            Level = int.MaxValue
+                        };
+                        if (!EnchantmentPersistenceAdapter.TryFromPersistedBookRef(refData, out EnchantedBookItem book))
                         {
                             continue;
                         }
 
-                        _committedSlots.Add(new EnchantedBookItem(kind, EnchantedBookCatalog.GetMaxLevel(kind)));
+                        _committedSlots.Add(book);
                         if (_committedSlots.Count >= CapacityValue)
                         {
                             break;
@@ -294,8 +326,9 @@ namespace FeltHat.Spirecraft.Scripts.Currency
                     Directory.CreateDirectory(dir);
                 }
 
-                List<PersistedBookItem> data = _committedSlots
-                    .Select(item => new PersistedBookItem { Kind = item.Kind.ToString(), Level = item.Level })
+                // 新档固定格式：enchantId + level。
+                List<EnchantmentPersistenceAdapter.PersistedBookRef> data = _committedSlots
+                    .Select(EnchantmentPersistenceAdapter.ToPersistedBookRef)
                     .ToList();
 
                 string json = JsonSerializer.Serialize(data);
@@ -328,7 +361,7 @@ namespace FeltHat.Spirecraft.Scripts.Currency
             return ProjectSettings.GlobalizePath("user://" + RelativeSavePath);
         }
 
-        private sealed class PersistedBookItem
+        private sealed class LegacyPersistedBookItem
         {
             public string Kind { get; set; } = string.Empty;
             public int Level { get; set; }
@@ -354,4 +387,5 @@ namespace FeltHat.Spirecraft.Scripts.Currency
             EnchantedBookInventory.ReloadCommittedFromDiskAndClearPending();
         }
     }
+
 }

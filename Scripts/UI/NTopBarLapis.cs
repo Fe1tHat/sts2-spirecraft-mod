@@ -1,18 +1,20 @@
-using FeltHat.Spirecraft.Scripts.Currency;
+﻿using FeltHat.Spirecraft.Scripts.Currency;
 using Godot;
 using MegaCrit.Sts2.addons.mega_text;
 
 namespace FeltHat.Spirecraft.Scripts.UI
 {
     /// <summary>
-    /// 顶栏青金石显示控件。
+    /// 顶栏青金石显示控件：
     /// - 显示图标 + 数量
     /// - 监听 LapisCurrency.AmountChanged 自动刷新
     /// </summary>
     public partial class NTopBarLapis : Control
     {
-        // 运行时资源路径（游戏内等效为 res://mods/FeltHat_Spirecraft/...）。
-        public const string DefaultIconPath = "res://mods/FeltHat_Spirecraft/images/ui/topbar/lapis_lazuli.png";
+        // 运行时资源路径（新目录优先，旧目录回退）。
+        public const string DefaultIconPath = "res://Assets/Images/UI/Topbar/lapis_lazuli.png";
+        public const string DefaultIconLegacyPath = "res://images/ui/topbar/lapis_lazuli.png";
+        public const string DefaultIconLegacyModPath = "res://mods/FeltHat_Spirecraft/images/ui/topbar/lapis_lazuli.png";
 
         private MegaLabel _valueLabel;
 
@@ -55,10 +57,7 @@ namespace FeltHat.Spirecraft.Scripts.UI
                 SizeFlagsVertical = SizeFlags.ShrinkCenter,
             };
 
-            if (ResourceLoader.Exists(DefaultIconPath))
-            {
-                icon.Texture = ResourceLoader.Load<Texture2D>(DefaultIconPath);
-            }
+            icon.Texture = TryLoadTexture(DefaultIconPath, DefaultIconLegacyPath, DefaultIconLegacyModPath);
 
             _valueLabel = new MegaLabel
             {
@@ -82,6 +81,30 @@ namespace FeltHat.Spirecraft.Scripts.UI
             {
                 _valueLabel.SetTextAutoSize(amount.ToString());
             }
+        }
+
+        private static Texture2D TryLoadTexture(params string[] paths)
+        {
+            if (paths == null)
+            {
+                return null;
+            }
+
+            foreach (string path in paths)
+            {
+                if (string.IsNullOrEmpty(path) || !ResourceLoader.Exists(path))
+                {
+                    continue;
+                }
+
+                Texture2D tex = ResourceLoader.Load<Texture2D>(path);
+                if (tex != null)
+                {
+                    return tex;
+                }
+            }
+
+            return null;
         }
     }
 }

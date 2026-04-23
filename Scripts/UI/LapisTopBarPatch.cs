@@ -1,5 +1,4 @@
-﻿using FeltHat.Spirecraft.Scripts.Currency;
-using FeltHat.Spirecraft.Scripts.RestSite;
+﻿using FeltHat.Spirecraft.Scripts.Application.Coordinators;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Runs;
@@ -21,10 +20,7 @@ namespace FeltHat.Spirecraft.Scripts.UI
         [HarmonyPrefix]
         private static void Prefix()
         {
-            LapisCurrency.Set(0);
-            EnchantedBookInventory.Reset();
-            EnchantBackpackState.Reset();
-            EnchantChoicePool.ClearCachedChoices();
+            FloorCommitCoordinator.ResetForNewRun();
         }
     }
 
@@ -34,10 +30,7 @@ namespace FeltHat.Spirecraft.Scripts.UI
         [HarmonyPrefix]
         private static void Prefix()
         {
-            LapisCurrency.Set(0);
-            EnchantedBookInventory.Reset();
-            EnchantBackpackState.Reset();
-            EnchantChoicePool.ClearCachedChoices();
+            FloorCommitCoordinator.ResetForNewRun();
         }
     }
 }

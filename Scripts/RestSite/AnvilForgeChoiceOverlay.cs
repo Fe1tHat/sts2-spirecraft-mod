@@ -2,6 +2,8 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using FeltHat.Spirecraft.Scripts.Presentation.UI.Hover;
+using FeltHat.Spirecraft.Scripts.Presentation.UI.Overlays;
 using FeltHat.Spirecraft.Scripts.Currency;
 using FeltHat.Spirecraft.Scripts.Rewards;
 using FeltHat.Spirecraft.Scripts.UI;
@@ -16,7 +18,6 @@ using MegaCrit.Sts2.Core.Helpers;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.Cards;
-using MegaCrit.Sts2.Core.Nodes.Screens.Map;
 using MegaCrit.Sts2.Core.Nodes.Screens.Overlays;
 using MegaCrit.Sts2.Core.Nodes.Screens.ScreenContext;
 
@@ -38,13 +39,20 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
 
     public partial class AnvilForgeChoiceOverlay : Control, IOverlayScreen, IScreenContext
     {
-        private const string ThemeBasePath = "res://images/ui/theme/anvil_overlay/";
+        private const string ThemeBasePath = "res://Assets/Images/UI/Theme/anvil_overlay/";
+        private const string ThemeBaseLegacyPath = "res://images/ui/theme/anvil_overlay/";
         private const string LeftSlotThemePath = ThemeBasePath + "card_slot_frame.png";
+        private const string LeftSlotThemeLegacyPath = ThemeBaseLegacyPath + "card_slot_frame.png";
         private const string MidSlotThemePath = ThemeBasePath + "book_slot_frame.png";
+        private const string MidSlotThemeLegacyPath = ThemeBaseLegacyPath + "book_slot_frame.png";
         private const string RightSlotThemePath = ThemeBasePath + "preview_slot_frame.png";
+        private const string RightSlotThemeLegacyPath = ThemeBaseLegacyPath + "preview_slot_frame.png";
         private const string PlusIconPath = ThemeBasePath + "plus_icon.png";
-        private const string ArrowIconPath = "res://images/ui/theme/grindstone_overlay/left_to_right_arrow.png";
-        private const string BookIconPath = "res://images/ui/topbar/enchanted_book.png";
+        private const string PlusIconLegacyPath = ThemeBaseLegacyPath + "plus_icon.png";
+        private const string ArrowIconPath = "res://Assets/Images/UI/Theme/grindstone_overlay/left_to_right_arrow.png";
+        private const string ArrowIconLegacyPath = "res://images/ui/theme/grindstone_overlay/left_to_right_arrow.png";
+        private const string BookIconPath = "res://Assets/Images/UI/Topbar/enchanted_book.png";
+        private const string BookIconLegacyPath = "res://images/ui/topbar/enchanted_book.png";
         private const double HoverTipDelaySeconds = 1.00;
 
         private const int CardSliceLeft = 7;
@@ -89,12 +97,7 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
         private bool _bookMouseDown;
         private bool _bookHovering;
         private Label _bookLabelNode;
-        private ulong _bookHoverRequestId;
-        private CanvasLayer _bookHoverLayer;
-        private PanelContainer _bookHoverPanel;
-        private Label _bookHoverTitle;
-        private Label _bookHoverDesc;
-        private Control _bookHoverOwner;
+        private HoverTipPresenter _bookHoverPresenter;
         private bool _reopenMapOnClose;
 
         public NetScreenType ScreenType => NetScreenType.CardSelection;
@@ -113,22 +116,11 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
 
             try
             {
-                bool wasMapOpen = NMapScreen.Instance?.IsOpen == true;
-                if (wasMapOpen)
-                {
-                    NMapScreen.Instance.Close(animateOut: false);
-                }
+                bool wasMapOpen = BaseOverlayController.CloseMapIfOpen();
 
                 AnvilForgeChoiceOverlay overlay = new AnvilForgeChoiceOverlay(owner);
                 overlay._reopenMapOnClose = wasMapOpen;
-                if (NOverlayStack.Instance != null)
-                {
-                    NOverlayStack.Instance.Push(overlay);
-                }
-                else
-                {
-                    NRun.Instance?.GlobalUi.AddChildSafely(overlay);
-                }
+                BaseOverlayController.PushOverlay(overlay);
                 return await overlay._completion.Task;
             }
             finally
@@ -141,8 +133,11 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
         {
             BuildUi();
             ApplyViewportBounds();
-            Resized += ApplyViewportBounds;
-            CallDeferred(MethodName.ApplyViewportBounds);
+            Viewport viewport = GetViewport();
+            if (viewport != null)
+            {
+                viewport.SizeChanged += OnViewportSizeChanged;
+            }
         }
 
         public override void _Input(InputEvent @event)
@@ -172,11 +167,14 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
                 _rightPreview.QueueFreeSafely();
             }
 
-            if (_bookHoverLayer != null && GodotObject.IsInstanceValid(_bookHoverLayer))
+            Viewport viewport = GetViewport();
+            if (viewport != null)
             {
-                _bookHoverLayer.QueueFree();
-                _bookHoverLayer = null;
+                viewport.SizeChanged -= OnViewportSizeChanged;
             }
+
+            _bookHoverPresenter?.Dispose();
+            _bookHoverPresenter = null;
         }
 
         public override void _Process(double delta)
@@ -250,7 +248,7 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
                 SizeFlagsHorizontal = SizeFlags.ShrinkBegin,
                 SizeFlagsVertical = SizeFlags.ShrinkBegin
             };
-            leftFrame.AddThemeStyleboxOverride("panel", CreateSlotStyle(LeftSlotThemePath, CardSliceLeft, CardSliceTop, CardSliceRight, CardSliceBottom, new Color(0.22f, 0.22f, 0.22f, 1f)));
+            leftFrame.AddThemeStyleboxOverride("panel", CreateSlotStyle(LeftSlotThemePath, LeftSlotThemeLegacyPath, CardSliceLeft, CardSliceTop, CardSliceRight, CardSliceBottom, new Color(0.22f, 0.22f, 0.22f, 1f)));
             content.AddChildSafely(leftFrame);
 
             _leftHost = new Control { MouseFilter = MouseFilterEnum.Ignore, ClipContents = true };
@@ -263,7 +261,7 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
             leftClick.GuiInput += OnLeftFrameGuiInput;
             leftFrame.AddChildSafely(leftClick);
 
-            content.AddChildSafely(CreateSymbolNode(PlusIconPath, "+", 64f));
+            content.AddChildSafely(CreateSymbolNode(PlusIconPath, PlusIconLegacyPath, "+", 64f));
 
             PanelContainer midFrame = new PanelContainer
             {
@@ -271,7 +269,7 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
                 SizeFlagsHorizontal = SizeFlags.ShrinkCenter,
                 SizeFlagsVertical = SizeFlags.ShrinkCenter
             };
-            midFrame.AddThemeStyleboxOverride("panel", CreateSlotStyle(MidSlotThemePath, BookSliceLeft, BookSliceTop, BookSliceRight, BookSliceBottom, new Color(0.20f, 0.20f, 0.20f, 1f)));
+            midFrame.AddThemeStyleboxOverride("panel", CreateSlotStyle(MidSlotThemePath, MidSlotThemeLegacyPath, BookSliceLeft, BookSliceTop, BookSliceRight, BookSliceBottom, new Color(0.20f, 0.20f, 0.20f, 1f)));
             content.AddChildSafely(midFrame);
 
             _midHost = new Control { MouseFilter = MouseFilterEnum.Ignore };
@@ -287,9 +285,10 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
             };
             _bookIconNode.SetAnchorsPreset(LayoutPreset.Center);
             _bookIconNode.Position = new Vector2(-44f, -44f);
-            _bookTexture = ResourceLoader.Exists(BookIconPath) ? ResourceLoader.Load<Texture2D>(BookIconPath) : null;
+            _bookTexture = TryLoadTexture(BookIconPath, BookIconLegacyPath);
             string bookHoverPath = ToHoverPath(BookIconPath);
-            _bookHoverTexture = ResourceLoader.Exists(bookHoverPath) ? ResourceLoader.Load<Texture2D>(bookHoverPath) : _bookTexture;
+            string bookHoverLegacyPath = ToHoverPath(BookIconLegacyPath);
+            _bookHoverTexture = TryLoadTexture(bookHoverPath, bookHoverLegacyPath) ?? _bookTexture;
             _bookIconNode.Texture = _bookTexture;
             _bookIconNode.Visible = false;
             _midHost.AddChildSafely(_bookIconNode);
@@ -320,7 +319,7 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
             midClick.GuiInput += OnMidFrameGuiInput;
             midFrame.AddChildSafely(midClick);
 
-            content.AddChildSafely(CreateSymbolNode(ArrowIconPath, "→", 64f));
+            content.AddChildSafely(CreateSymbolNode(ArrowIconPath, ArrowIconLegacyPath, "→", 64f));
 
             PanelContainer rightFrame = new PanelContainer
             {
@@ -328,7 +327,7 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
                 SizeFlagsHorizontal = SizeFlags.ShrinkBegin,
                 SizeFlagsVertical = SizeFlags.ShrinkBegin
             };
-            rightFrame.AddThemeStyleboxOverride("panel", CreateSlotStyle(RightSlotThemePath, PreviewSliceLeft, PreviewSliceTop, PreviewSliceRight, PreviewSliceBottom, new Color(0.22f, 0.22f, 0.22f, 1f)));
+            rightFrame.AddThemeStyleboxOverride("panel", CreateSlotStyle(RightSlotThemePath, RightSlotThemeLegacyPath, PreviewSliceLeft, PreviewSliceTop, PreviewSliceRight, PreviewSliceBottom, new Color(0.22f, 0.22f, 0.22f, 1f)));
             content.AddChildSafely(rightFrame);
 
             _rightHost = new Control { MouseFilter = MouseFilterEnum.Ignore, ClipContents = true };
@@ -545,58 +544,21 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
 
         private void RefreshPreviewCards()
         {
-            if (_leftPreview != null && GodotObject.IsInstanceValid(_leftPreview))
-            {
-                _leftPreview.QueueFreeSafely();
-                _leftPreview = null;
-            }
-
-            if (_rightPreview != null && GodotObject.IsInstanceValid(_rightPreview))
-            {
-                _rightPreview.QueueFreeSafely();
-                _rightPreview = null;
-            }
+            CardPreviewPresenter.FreePreviewNode(ref _leftPreview);
+            CardPreviewPresenter.FreePreviewNode(ref _rightPreview);
 
             if (_selectedCard != null)
             {
-                _leftPreview = BuildPreviewNode(_selectedCard, _leftHost);
+                _leftPreview = CardPreviewPresenter.BuildPreviewNode(_selectedCard, _leftHost);
             }
 
             if (_previewCardModel != null)
             {
-                _rightPreview = BuildPreviewNode(_previewCardModel, _rightHost);
+                _rightPreview = CardPreviewPresenter.BuildPreviewNode(_previewCardModel, _rightHost);
             }
 
             LayoutPreviewCards();
             CallDeferred(MethodName.LayoutPreviewCards);
-        }
-
-        private static NCard BuildPreviewNode(CardModel model, Control host)
-        {
-            NCard node = NCard.Create(model);
-            if (node == null || host == null)
-            {
-                return null;
-            }
-
-            node.Model = model;
-            node.Visibility = ModelVisibility.Visible;
-            node.MouseFilter = MouseFilterEnum.Ignore;
-            node.SetPretendCardCanBePlayed(true);
-            node.UpdateVisuals(PileType.None, CardPreviewMode.Normal);
-            host.AddChildSafely(node);
-            node.TopLevel = false;
-            node.SetAnchorsPreset(LayoutPreset.TopLeft);
-            node.OffsetLeft = 0f;
-            node.OffsetTop = 0f;
-            node.OffsetRight = 0f;
-            node.OffsetBottom = 0f;
-            node.Size = NCard.defaultSize;
-            node.Scale = Vector2.One;
-            node.PivotOffset = Vector2.Zero;
-            node.Rotation = 0f;
-            node.Modulate = Colors.White;
-            return node;
         }
 
         private void LayoutPreviewCards()
@@ -612,26 +574,11 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
                 return;
             }
 
-            Vector2 hostSize = host.Size;
-            if (hostSize.X <= 0f || hostSize.Y <= 0f)
-            {
-                return;
-            }
-
-            Vector2 cardSize = node.Size;
-            if (cardSize.X <= 0f || cardSize.Y <= 0f)
-            {
-                cardSize = NCard.defaultSize;
-            }
-
-            float scaleByHost = Mathf.Min(hostSize.X / cardSize.X, hostSize.Y / cardSize.Y);
-            float scale = Mathf.Min(TargetCardScale, scaleByHost);
-            scale = Mathf.Max(0.1f, scale * 0.98f);
-            node.Scale = Vector2.One * scale;
-            node.PivotOffset = cardSize * 0.5f;
-
-            Vector2 center = hostSize * 0.5f;
-            node.Position = new Vector2(Mathf.Floor(center.X + PreviewOffsetX), Mathf.Floor(center.Y + PreviewOffsetY));
+            CardPreviewPresenter.LayoutCentered(
+                node,
+                host,
+                TargetCardScale,
+                new Vector2(PreviewOffsetX, PreviewOffsetY));
         }
 
         private void Cancel()
@@ -650,10 +597,7 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
 
         public void AfterOverlayClosed()
         {
-            if (_reopenMapOnClose && NMapScreen.Instance != null && !NMapScreen.Instance.IsOpen)
-            {
-                NMapScreen.Instance.Open(isOpenedFromTopBar: true);
-            }
+            BaseOverlayController.ReopenMapIfNeeded(_reopenMapOnClose);
             this.QueueFreeSafely();
         }
 
@@ -669,35 +613,12 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
 
         private void CloseOverlay()
         {
-            if (NOverlayStack.Instance != null)
-            {
-                NOverlayStack.Instance.Remove(this);
-            }
-            else
-            {
-                this.QueueFreeSafely();
-            }
+            BaseOverlayController.CloseOverlay(this);
         }
 
         private void ApplyViewportBounds()
         {
-            Rect2 viewportRect = GetViewportRect();
-            Position = viewportRect.Position;
-            Size = viewportRect.Size;
-            SetAnchorsPreset(LayoutPreset.FullRect);
-            OffsetLeft = 0f;
-            OffsetTop = 0f;
-            OffsetRight = 0f;
-            OffsetBottom = 0f;
-
-            if (_centerRoot != null)
-            {
-                _centerRoot.SetAnchorsPreset(LayoutPreset.FullRect);
-                _centerRoot.OffsetLeft = 0f;
-                _centerRoot.OffsetTop = 0f;
-                _centerRoot.OffsetRight = 0f;
-                _centerRoot.OffsetBottom = 0f;
-            }
+            BaseOverlayController.ApplyViewportBounds(this, _centerRoot);
         }
 
         private static Vector2 GetTargetCardHostSize()
@@ -710,27 +631,24 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
             return new Vector2(hostSize.X + left + right, hostSize.Y + top + bottom);
         }
 
-        private static StyleBox CreateSlotStyle(string texturePath, int marginLeft, int marginTop, int marginRight, int marginBottom, Color fallbackBg)
+        private static StyleBox CreateSlotStyle(string texturePath, string legacyTexturePath, int marginLeft, int marginTop, int marginRight, int marginBottom, Color fallbackBg)
         {
-            if (!string.IsNullOrEmpty(texturePath) && ResourceLoader.Exists(texturePath))
+            Texture2D tex = TryLoadTexture(texturePath, legacyTexturePath);
+            if (tex != null)
             {
-                Texture2D tex = ResourceLoader.Load<Texture2D>(texturePath);
-                if (tex != null)
+                return new StyleBoxTexture
                 {
-                    return new StyleBoxTexture
-                    {
-                        Texture = tex,
-                        TextureMarginLeft = marginLeft,
-                        TextureMarginTop = marginTop,
-                        TextureMarginRight = marginRight,
-                        TextureMarginBottom = marginBottom,
-                        ContentMarginLeft = Mathf.Max(0, marginLeft),
-                        ContentMarginTop = Mathf.Max(0, marginTop),
-                        ContentMarginRight = Mathf.Max(0, marginRight),
-                        ContentMarginBottom = Mathf.Max(0, marginBottom),
-                        DrawCenter = true
-                    };
-                }
+                    Texture = tex,
+                    TextureMarginLeft = marginLeft,
+                    TextureMarginTop = marginTop,
+                    TextureMarginRight = marginRight,
+                    TextureMarginBottom = marginBottom,
+                    ContentMarginLeft = Mathf.Max(0, marginLeft),
+                    ContentMarginTop = Mathf.Max(0, marginTop),
+                    ContentMarginRight = Mathf.Max(0, marginRight),
+                    ContentMarginBottom = Mathf.Max(0, marginBottom),
+                    DrawCenter = true
+                };
             }
 
             return new StyleBoxFlat
@@ -744,24 +662,21 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
             };
         }
 
-        private static Control CreateSymbolNode(string texturePath, string fallbackText, float size)
+        private static Control CreateSymbolNode(string texturePath, string legacyTexturePath, string fallbackText, float size)
         {
-            if (!string.IsNullOrEmpty(texturePath) && ResourceLoader.Exists(texturePath))
+            Texture2D tex = TryLoadTexture(texturePath, legacyTexturePath);
+            if (tex != null)
             {
-                Texture2D tex = ResourceLoader.Load<Texture2D>(texturePath);
-                if (tex != null)
+                return new TextureRect
                 {
-                    return new TextureRect
-                    {
-                        Texture = tex,
-                        CustomMinimumSize = new Vector2(size, size),
-                        ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-                        StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
-                        SizeFlagsHorizontal = SizeFlags.ShrinkCenter,
-                        SizeFlagsVertical = SizeFlags.ShrinkCenter,
-                        MouseFilter = MouseFilterEnum.Ignore
-                    };
-                }
+                    Texture = tex,
+                    CustomMinimumSize = new Vector2(size, size),
+                    ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+                    StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+                    SizeFlagsHorizontal = SizeFlags.ShrinkCenter,
+                    SizeFlagsVertical = SizeFlags.ShrinkCenter,
+                    MouseFilter = MouseFilterEnum.Ignore
+                };
             }
 
             Label fallback = new Label
@@ -777,6 +692,30 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
             fallback.AddThemeFontSizeOverride("font_size", 40);
             fallback.AddThemeColorOverride("font_color", new Color(0.9f, 0.9f, 0.9f, 1f));
             return fallback;
+        }
+
+        private static Texture2D TryLoadTexture(params string[] paths)
+        {
+            if (paths == null)
+            {
+                return null;
+            }
+
+            foreach (string path in paths)
+            {
+                if (string.IsNullOrEmpty(path) || !ResourceLoader.Exists(path))
+                {
+                    continue;
+                }
+
+                Texture2D tex = ResourceLoader.Load<Texture2D>(path);
+                if (tex != null)
+                {
+                    return tex;
+                }
+            }
+
+            return null;
         }
 
         private void OnBookMouseEntered()
@@ -808,54 +747,20 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
 
         private void BuildBookHoverUi()
         {
-            _bookHoverLayer = new CanvasLayer
-            {
-                Name = "SpirecraftAnvilBookHoverLayer",
-                Layer = 64
-            };
-            GetTree()?.Root?.AddChild(_bookHoverLayer);
-
-            _bookHoverPanel = new PanelContainer
-            {
-                Name = "SpirecraftAnvilBookHover",
-                Visible = false,
-                MouseFilter = MouseFilterEnum.Ignore
-            };
-            _bookHoverPanel.AddThemeStyleboxOverride("panel", CreateHoverPanelStyle());
-
-            MarginContainer margin = new MarginContainer();
-            margin.AddThemeConstantOverride("margin_left", 5);
-            margin.AddThemeConstantOverride("margin_top", 5);
-            margin.AddThemeConstantOverride("margin_right", 5);
-            margin.AddThemeConstantOverride("margin_bottom", 5);
-            _bookHoverPanel.AddChild(margin);
-
-            VBoxContainer box = new VBoxContainer();
-            box.AddThemeConstantOverride("separation", 4);
-            margin.AddChild(box);
-
-            _bookHoverTitle = new Label
-            {
-                MouseFilter = MouseFilterEnum.Ignore,
-                AutowrapMode = TextServer.AutowrapMode.Off
-            };
-            _bookHoverTitle.AddThemeColorOverride("font_color", Colors.White);
-            _bookHoverTitle.AddThemeFontSizeOverride("font_size", 16);
-
-            _bookHoverDesc = new Label
-            {
-                MouseFilter = MouseFilterEnum.Ignore,
-                AutowrapMode = TextServer.AutowrapMode.Off
-            };
-            _bookHoverDesc.AddThemeColorOverride("font_color", Colors.WhiteSmoke);
-            _bookHoverDesc.AddThemeFontSizeOverride("font_size", 14);
-
-            box.AddChild(_bookHoverTitle);
-            box.AddChild(_bookHoverDesc);
-            _bookHoverLayer?.AddChild(_bookHoverPanel);
+            _bookHoverPresenter?.Dispose();
+            _bookHoverPresenter = new HoverTipPresenter(
+                this,
+                "SpirecraftAnvilBookHoverLayer",
+                64,
+                "SpirecraftAnvilBookHover",
+                CreateHoverPanelStyle(),
+                Colors.White,
+                16,
+                Colors.WhiteSmoke,
+                14);
         }
 
-        private async void ShowSelectedBookHoverWithDelay()
+        private void ShowSelectedBookHoverWithDelay()
         {
             CancelPendingBookHover();
             if (_selectedBookChoice == null || _bookIconNode == null || !_bookIconNode.Visible)
@@ -863,92 +768,29 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
                 return;
             }
 
-            ulong requestId = _bookHoverRequestId;
-            SceneTree tree = GetTree();
-            if (tree == null)
-            {
-                return;
-            }
-
-            await ToSignal(tree.CreateTimer(HoverTipDelaySeconds), SceneTreeTimer.SignalName.Timeout);
-            if (requestId != _bookHoverRequestId)
-            {
-                return;
-            }
-
-            if (!_bookHovering || _bookMouseDown || _selectedBookChoice == null)
-            {
-                return;
-            }
-
             string title = EnchantedBookCatalog.GetRewardTitleText(_selectedBook.Kind, _selectedBook.Level);
             string desc = EnchantedBookCatalog.GetDescriptionOnlyText(_selectedBook.Kind, _selectedBook.Level);
-            ShowBookHover(_bookIconNode, title, desc);
+            _bookHoverPresenter?.Request(_bookIconNode, title, desc, HoverTipDelaySeconds, suppress: _bookMouseDown);
         }
 
         private void ShowBookHover(Control owner, string title, string description)
         {
-            if (_bookHoverPanel == null || owner == null)
-            {
-                return;
-            }
-
-            _bookHoverOwner = owner;
-            _bookHoverTitle.Text = title ?? string.Empty;
-            bool hasDesc = !string.IsNullOrWhiteSpace(description);
-            _bookHoverDesc.Visible = hasDesc;
-            _bookHoverDesc.Text = hasDesc ? description : string.Empty;
-            _bookHoverPanel.Visible = true;
-            UpdateBookHoverPosition();
+            _bookHoverPresenter?.ShowNow(owner, title, description);
         }
 
         private void HideBookHover()
         {
-            _bookHoverOwner = null;
-            if (_bookHoverPanel != null)
-            {
-                _bookHoverPanel.Visible = false;
-            }
+            _bookHoverPresenter?.Hide();
         }
 
         private void CancelPendingBookHover()
         {
-            _bookHoverRequestId++;
+            _bookHoverPresenter?.CancelPending();
         }
 
         private void UpdateBookHoverPosition()
         {
-            if (_bookHoverPanel == null || !_bookHoverPanel.Visible || _bookHoverOwner == null || !GodotObject.IsInstanceValid(_bookHoverOwner))
-            {
-                return;
-            }
-
-            Vector2 mouse = GetViewport().GetMousePosition();
-            if (!_bookHoverOwner.GetGlobalRect().HasPoint(mouse))
-            {
-                HideBookHover();
-                return;
-            }
-
-            Rect2 r = _bookHoverOwner.GetGlobalRect();
-            Vector2 anchor = r.End + new Vector2(14f, 6f);
-            _bookHoverPanel.ResetSize();
-            Vector2 size = _bookHoverPanel.Size;
-            Vector2 vp = GetViewportRect().Size;
-
-            float x = anchor.X;
-            float y = anchor.Y;
-            if (x + size.X > vp.X - 8f)
-            {
-                x = r.Position.X - size.X - 10f;
-            }
-            if (y + size.Y > vp.Y - 8f)
-            {
-                y = vp.Y - size.Y - 8f;
-            }
-            if (x < 8f) x = 8f;
-            if (y < 8f) y = 8f;
-            _bookHoverPanel.GlobalPosition = new Vector2(x, y);
+            _bookHoverPresenter?.UpdatePosition(suppress: _bookMouseDown || !_bookHovering);
         }
 
         private static StyleBox CreateHoverPanelStyle()
@@ -966,6 +808,11 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
             return path.EndsWith(".png", StringComparison.OrdinalIgnoreCase)
                 ? path[..^4] + "_hover.png"
                 : path + "_hover";
+        }
+
+        private void OnViewportSizeChanged()
+        {
+            ApplyViewportBounds();
         }
     }
 }

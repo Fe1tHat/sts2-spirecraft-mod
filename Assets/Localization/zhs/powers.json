@@ -1,0 +1,17 @@
+{
+  "BURNING.title": "\u71c3\u70e7",
+  "BURNING.description": "\u56de\u5408\u7ed3\u675f\u65f6\u5931\u53bb\u751f\u547d\u3002",
+  "BURNING.smartDescription": "\u56de\u5408\u7ed3\u675f\u65f6\u5931\u53bb{BurningDamage}\u70b9\u751f\u547d\u3002",
+
+  "POTION_PLUNDER_POWER.title": "\u62a2\u593a\u836f\u6c34",
+  "POTION_PLUNDER_POWER.description": "\u5728\u6218\u6597\u7ed3\u675f\u540e\u989d\u5916\u83b7\u5f971\u4efd\u836f\u6c34\u5956\u52b1\u3002",
+  "POTION_PLUNDER_POWER.smartDescription": "\u5728\u6218\u6597\u7ed3\u675f\u540e\u989d\u5916\u83b7\u5f97{ExtraRewardCount}\u4efd\u836f\u6c34\u5956\u52b1\u3002",
+
+  "GOLD_PLUNDER_POWER.title": "\u62a2\u593a\u91d1\u5e01",
+  "GOLD_PLUNDER_POWER.description": "\u5728\u6218\u6597\u7ed3\u675f\u540e\u989d\u5916\u83b7\u5f971\u4efd\u91d1\u5e01\u5956\u52b1\u3002",
+  "GOLD_PLUNDER_POWER.smartDescription": "\u5728\u6218\u6597\u7ed3\u675f\u540e\u989d\u5916\u83b7\u5f97{ExtraRewardCount}\u4efd\u91d1\u5e01\u5956\u52b1\u3002",
+
+  "CARD_PLUNDER_POWER.title": "\u62a2\u593a\u5361\u724c",
+  "CARD_PLUNDER_POWER.description": "\u5728\u6218\u6597\u7ed3\u675f\u540e\u989d\u5916\u83b7\u5f971\u4efd\u5361\u724c\u5956\u52b1\u3002",
+  "CARD_PLUNDER_POWER.smartDescription": "\u5728\u6218\u6597\u7ed3\u675f\u540e\u989d\u5916\u83b7\u5f97{ExtraRewardCount}\u4efd\u5361\u724c\u5956\u52b1\u3002"
+}

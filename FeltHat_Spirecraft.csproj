@@ -11,6 +11,14 @@
 	<ItemGroup>
 		<Compile Include="Scripts\**\*.cs" />
 	</ItemGroup>
+	<ItemGroup>
+	  <Reference Include="0Harmony">
+	    <HintPath>libs\0Harmony.dll</HintPath>
+	  </Reference>
+	  <Reference Include="sts2">
+	    <HintPath>libs\sts2.dll</HintPath>
+	  </Reference>
+	</ItemGroup>
 	<Target Name="CopyCustomOutput" AfterTargets="Build">
 		<ItemGroup>
 			<OutputDlls Include="$(OutputPath)\$(AssemblyName).dll" />
@@ -20,13 +28,5 @@
 		<MakeDir Directories="$(MSBuildProjectDirectory)\build" />
 		<Copy SourceFiles="@(OutputDlls)" DestinationFolder="$(MSBuildProjectDirectory)\build" />
 	</Target>
-	<ItemGroup>
-	  <Reference Include="0Harmony">
-	    <HintPath>libs\0Harmony.dll</HintPath>
-	  </Reference>
-	  <Reference Include="sts2">
-	    <HintPath>libs\sts2.dll</HintPath>
-	  </Reference>
-	</ItemGroup>
 </Project>
 

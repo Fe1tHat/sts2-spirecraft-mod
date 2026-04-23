@@ -5,50 +5,29 @@ A Slay the Spire 2 mod that adds a Minecraft-inspired enchantment system, enchan
 ## Features
 
 - Enchantment Table flow: pick a card first, then choose from random enchant offers with lapis costs.
-- Enchanted Book rewards from elite combats.
-- Backpack system with slots for books and utility tools.
 - Anvil flow: consume an enchanted book to forge an enchant onto a card.
 - Grindstone flow: remove enchantments from an enchanted card.
-- Custom UI theme support (9-slice panels, icons, hover styles).
+- Enchanted Book rewards from elite combats.
+- Custom special event node: encounter a Spirecraft event to obtain key tools (Enchantment Table / Anvil / Grindstone).
+- Backpack system with slots for books and utility tools.
+- Custom UI theme support.
 
 ## Requirements
 
 - Slay the Spire 2
-- Godot 4 (Mono / C#)
-- .NET SDK (project currently builds with modern .NET SDK)
+- Godot 4.5.1
+- .NET 9.0
 
-## Build
+## Assets / Localization
 
-```bash
-dotnet build FeltHat_Spirecraft.csproj -v minimal
-```
+This mod loads its modded resources from `Assets/`:
+
+- `Assets/Images/` UI, enchantment icons, powers, events, etc.
+- `Assets/Audio/` SFX (enchant / forge / disenchant complete, etc.)
+- `Assets/Localization/<lang>/<table>.json` localization tables (example: `Assets/Localization/zhs/powers.json`)
 
 ## Project Structure
 
-- `Scripts/` mod logic (enchantments, rewards, UI, patches)
-- `images/` UI icons and theme textures
-- `audio/` custom SFX assets
-- `libs/` external dependencies
-
-## Audio Asset Paths
-
-Place custom completion SFX here:
-
-- `audio/spirecraft/enchant_complete.ogg`
-- `audio/spirecraft/forge_complete.ogg`
-- `audio/spirecraft/disenchant_complete.ogg`
-
-## UI Theme Asset Paths
-
-Common hover frame (backpack / enchant lapis / anvil book):
-
-- `images/ui/theme/backpack_hover/icon_tooltip_frame.png`
-
-Optional fallback:
-
-- `images/ui/theme/backpack_hover/panel_frame.png`
-
-## Notes
-
-- If an asset is missing, the mod falls back to default coded styles or skips optional playback gracefully.
-- Keep text assets in UTF-8 to avoid mojibake/garbled characters.
+- `Scripts/` mod logic (domain, use-cases, UI presenters, patches)
+- `Assets/` mod resources (images/audio/localization)
+- `libs/` external dependencies (game DLLs, etc.)

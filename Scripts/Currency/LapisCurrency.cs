@@ -2,10 +2,7 @@
 using System.IO;
 using System.Text.Json;
 using Godot;
-using HarmonyLib;
 using MegaCrit.Sts2.Core.Map;
-using MegaCrit.Sts2.Core.Nodes;
-using MegaCrit.Sts2.Core.Runs;
 
 namespace FeltHat.Spirecraft.Scripts.Currency
 {
@@ -265,24 +262,4 @@ namespace FeltHat.Spirecraft.Scripts.Currency
         }
     }
 
-    [HarmonyPatch(typeof(RunManager), nameof(RunManager.EnterMapCoord))]
-    public static class LapisCurrencyCommitOnEnterMapCoordPatch
-    {
-        [HarmonyPrefix]
-        private static void Prefix(MapCoord coord)
-        {
-            LapisCurrency.CommitPendingForNextFloor(coord);
-        }
-    }
-
-    [HarmonyPatch(typeof(NGame), nameof(NGame.LoadRun))]
-    public static class LapisCurrencyReloadOnLoadRunPatch
-    {
-        [HarmonyPostfix]
-        private static void Postfix()
-        {
-            LapisCurrency.ReloadCommittedFromDiskAndClearPending();
-        }
-    }
 }
-

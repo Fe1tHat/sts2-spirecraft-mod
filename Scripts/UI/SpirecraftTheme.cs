@@ -11,14 +11,20 @@ namespace FeltHat.Spirecraft.Scripts.UI // 主题工具位于 UI 命名空间，
     public static class SpirecraftTheme // 纯静态工具类：不保存实例状态，只提供样式应用函数。
     {
         // ===== 资源路径（你可替换同名文件） =====
-        public const string FontMainPath = "res://images/ui/theme/fonts/ui_main.ttf"; // 主字体路径。
+        public const string FontMainPath = "res://Assets/Images/UI/Theme/fonts/ui_main.ttf"; // 主字体路径（新目录）。
+        public const string FontMainLegacyPath = "res://images/ui/theme/fonts/ui_main.ttf"; // 主字体旧目录回退。
 
-        public const string PanelFramePath = "res://images/ui/theme/panels/panel_frame.png"; // 面板边框九宫格贴图路径。
+        public const string PanelFramePath = "res://Assets/Images/UI/Theme/panels/panel_frame.png"; // 面板边框九宫格贴图路径（新目录）。
+        public const string PanelFrameLegacyPath = "res://images/ui/theme/panels/panel_frame.png"; // 面板边框旧目录回退。
 
-        public const string ButtonNormalPath = "res://images/ui/theme/buttons/button_normal.png"; // 按钮常态贴图路径。
-        public const string ButtonHoverPath = "res://images/ui/theme/buttons/button_hover.png"; // 按钮悬停态贴图路径。
-        public const string ButtonPressedPath = "res://images/ui/theme/buttons/button_pressed.png"; // 按钮按下态贴图路径。
-        public const string BackpackTooltipFramePath = "res://images/ui/theme/backpack_hover/icon_tooltip_frame.png"; // 背包图标悬停提示框专用九宫格。
+        public const string ButtonNormalPath = "res://Assets/Images/UI/Theme/buttons/button_normal.png"; // 按钮常态贴图路径（新目录）。
+        public const string ButtonHoverPath = "res://Assets/Images/UI/Theme/buttons/button_hover.png"; // 按钮悬停态贴图路径（新目录）。
+        public const string ButtonPressedPath = "res://Assets/Images/UI/Theme/buttons/button_pressed.png"; // 按钮按下态贴图路径（新目录）。
+        public const string ButtonNormalLegacyPath = "res://images/ui/theme/buttons/button_normal.png"; // 按钮常态旧目录回退。
+        public const string ButtonHoverLegacyPath = "res://images/ui/theme/buttons/button_hover.png"; // 按钮悬停旧目录回退。
+        public const string ButtonPressedLegacyPath = "res://images/ui/theme/buttons/button_pressed.png"; // 按钮按下旧目录回退。
+        public const string BackpackTooltipFramePath = "res://Assets/Images/UI/Theme/backpack_hover/icon_tooltip_frame.png"; // 背包图标悬停提示框专用九宫格（新目录）。
+        public const string BackpackTooltipFrameLegacyPath = "res://images/ui/theme/backpack_hover/icon_tooltip_frame.png"; // 背包图标悬停提示框旧目录回退。
         public const string LegacyHoverPanelFramePath = "res://images/ui/theme/backpack_hover/panel_frame.png"; // 背包悬停框旧贴图（回退）。
 
         // ===== 颜色回退 =====
@@ -96,9 +102,9 @@ namespace FeltHat.Spirecraft.Scripts.UI // 主题工具位于 UI 命名空间，
             button.AddThemeColorOverride("font_color", Colors.Black); // 按钮文字统一黑色。
 
             // 优先使用贴图九宫格按钮；若没有贴图则使用纯色回退。
-            StyleBox normal = CreateButtonStyle(ButtonNormalPath, danger ? ButtonDangerColor : ButtonNormalColor); // 生成常态样式。
-            StyleBox hover = CreateButtonStyle(ButtonHoverPath, danger ? ButtonDangerColor.Lightened(0.14f) : ButtonHoverColor); // 生成悬停样式。
-            StyleBox pressed = CreateButtonStyle(ButtonPressedPath, danger ? ButtonDangerColor.Darkened(0.18f) : ButtonPressedColor); // 生成按下样式。
+            StyleBox normal = CreateButtonStyle(ButtonNormalPath, ButtonNormalLegacyPath, danger ? ButtonDangerColor : ButtonNormalColor); // 生成常态样式。
+            StyleBox hover = CreateButtonStyle(ButtonHoverPath, ButtonHoverLegacyPath, danger ? ButtonDangerColor.Lightened(0.14f) : ButtonHoverColor); // 生成悬停样式。
+            StyleBox pressed = CreateButtonStyle(ButtonPressedPath, ButtonPressedLegacyPath, danger ? ButtonDangerColor.Darkened(0.18f) : ButtonPressedColor); // 生成按下样式。
 
             button.AddThemeStyleboxOverride("normal", normal); // 应用常态样式。
             button.AddThemeStyleboxOverride("hover", hover); // 应用悬停样式。
@@ -125,7 +131,7 @@ namespace FeltHat.Spirecraft.Scripts.UI // 主题工具位于 UI 命名空间，
 
         public static StyleBox CreateBackpackHoverTipStyle() // 生成背包相关图标悬停提示框样式（背包/附魔青金石/锻造附魔书共用）。
         {
-            Texture2D tex = TryLoadTexture(BackpackTooltipFramePath) ?? TryLoadTexture(LegacyHoverPanelFramePath); // 新样式优先，旧样式回退。
+            Texture2D tex = TryLoadTexture(BackpackTooltipFramePath, BackpackTooltipFrameLegacyPath, LegacyHoverPanelFramePath); // 新样式优先，旧样式回退。
             if (tex != null) // 贴图存在时使用九宫格。
             {
                 return new StyleBoxTexture
@@ -160,7 +166,7 @@ namespace FeltHat.Spirecraft.Scripts.UI // 主题工具位于 UI 命名空间，
 
         private static StyleBox CreatePanelStyle() // 创建面板样式：优先贴图，否则纯色回退。
         {
-            Texture2D tex = TryLoadTexture(PanelFramePath); // 尝试加载面板边框贴图。
+            Texture2D tex = TryLoadTexture(PanelFramePath, PanelFrameLegacyPath); // 尝试加载面板边框贴图。
             if (tex != null) // 若贴图存在，使用九宫格样式。
             {
                 return new StyleBoxTexture // 返回九宫格面板样式。
@@ -181,9 +187,9 @@ namespace FeltHat.Spirecraft.Scripts.UI // 主题工具位于 UI 命名空间，
             return CreateFlatBox(PanelBgColor, PanelBorderColor, 0f); // 无贴图时回退到纯色框。
         }
 
-        private static StyleBox CreateButtonStyle(string texturePath, Color fallbackColor) // 创建按钮样式：贴图优先。
+        private static StyleBox CreateButtonStyle(string texturePath, string legacyTexturePath, Color fallbackColor) // 创建按钮样式：贴图优先。
         {
-            Texture2D tex = TryLoadTexture(texturePath); // 尝试加载按钮状态贴图。
+            Texture2D tex = TryLoadTexture(texturePath, legacyTexturePath); // 尝试加载按钮状态贴图。
             if (tex != null) // 若贴图存在，使用九宫格按钮样式。
             {
                 return new StyleBoxTexture // 返回九宫格按钮样式。
@@ -233,28 +239,57 @@ namespace FeltHat.Spirecraft.Scripts.UI // 主题工具位于 UI 命名空间，
                 return _cachedMainFont; // 避免重复加载。
             }
 
-            _cachedMainFont = TryLoadFont(FontMainPath); // 首次加载字体并缓存。
+            _cachedMainFont = TryLoadFont(FontMainPath, FontMainLegacyPath); // 首次加载字体并缓存。
             return _cachedMainFont; // 返回字体（可能为 null）。
         }
 
-        private static Texture2D TryLoadTexture(string path) // 尝试加载贴图资源。
+        private static Texture2D TryLoadTexture(params string[] paths) // 尝试加载贴图资源。
         {
-            if (string.IsNullOrEmpty(path) || !ResourceLoader.Exists(path)) // 路径空或资源不存在时。
+            if (paths == null)
             {
-                return null; // 返回 null，让上层走回退样式。
+                return null;
             }
 
-            return ResourceLoader.Load<Texture2D>(path); // 加载并返回 Texture2D。
+            foreach (string path in paths)
+            {
+                if (string.IsNullOrEmpty(path) || !ResourceLoader.Exists(path)) // 路径空或资源不存在时。
+                {
+                    continue;
+                }
+
+                Texture2D tex = ResourceLoader.Load<Texture2D>(path);
+                if (tex != null)
+                {
+                    return tex;
+                }
+            }
+
+            return null; // 返回 null，让上层走回退样式。
         }
 
-        private static FontFile TryLoadFont(string path) // 尝试加载字体资源。
+        private static FontFile TryLoadFont(params string[] paths) // 尝试加载字体资源。
         {
-            if (string.IsNullOrEmpty(path) || !ResourceLoader.Exists(path)) // 路径空或资源不存在时。
+            if (paths == null)
             {
-                return null; // 返回 null，让上层使用默认字体。
+                return null;
             }
 
-            return ResourceLoader.Load<FontFile>(path); // 加载并返回 FontFile。
+            foreach (string path in paths)
+            {
+                if (string.IsNullOrEmpty(path) || !ResourceLoader.Exists(path)) // 路径空或资源不存在时。
+                {
+                    continue;
+                }
+
+                FontFile font = ResourceLoader.Load<FontFile>(path);
+                if (font != null)
+                {
+                    return font;
+                }
+            }
+
+            return null; // 返回 null，让上层使用默认字体。
         }
     }
 }
+

@@ -12,8 +12,10 @@ namespace FeltHat.Spirecraft.Scripts.Rewards
 {
     public sealed class EnchantedBookReward : Reward
     {
-        private const string PrimaryIconPath = "res://images/ui/topbar/enchanted_book.png";
-        private const string FallbackIconPath = "res://images/ui/topbar/enchantment_table.png";
+        private const string PrimaryIconPath = "res://Assets/Images/UI/Topbar/enchanted_book.png";
+        private const string PrimaryIconLegacyPath = "res://images/ui/topbar/enchanted_book.png";
+        private const string FallbackIconPath = "res://Assets/Images/UI/Topbar/enchantment_table.png";
+        private const string FallbackIconLegacyPath = "res://images/ui/topbar/enchantment_table.png";
 
         private readonly EnchantedBookKind _kind;
         private readonly int _level;
@@ -49,18 +51,9 @@ namespace FeltHat.Spirecraft.Scripts.Rewards
         public override Control CreateIcon()
         {
             Texture2D texture = null;
-            if (ResourceLoader.Exists(PrimaryIconPath))
-            {
-                texture = ResourceLoader.Load<Texture2D>(PrimaryIconPath);
-            }
-            else if (ResourceLoader.Exists(FallbackIconPath))
-            {
-                texture = ResourceLoader.Load<Texture2D>(FallbackIconPath);
-            }
-            else
-            {
-                texture = PreloadManager.Cache.GetCompressedTexture2D(FallbackIconPath);
-            }
+            texture = TryLoadTexture(PrimaryIconPath, PrimaryIconLegacyPath)
+                ?? TryLoadTexture(FallbackIconPath, FallbackIconLegacyPath)
+                ?? PreloadManager.Cache.GetCompressedTexture2D(FallbackIconLegacyPath);
 
             TextureRect rect = new TextureRect
             {
@@ -85,5 +78,30 @@ namespace FeltHat.Spirecraft.Scripts.Rewards
         public override void MarkContentAsSeen()
         {
         }
+
+        private static Texture2D TryLoadTexture(params string[] paths)
+        {
+            if (paths == null)
+            {
+                return null;
+            }
+
+            foreach (string path in paths)
+            {
+                if (string.IsNullOrEmpty(path) || !ResourceLoader.Exists(path))
+                {
+                    continue;
+                }
+
+                Texture2D tex = ResourceLoader.Load<Texture2D>(path);
+                if (tex != null)
+                {
+                    return tex;
+                }
+            }
+
+            return null;
+        }
     }
 }
+

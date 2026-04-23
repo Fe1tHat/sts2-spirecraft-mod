@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using FeltHat.Spirecraft.Scripts.UI;
+using FeltHat.Spirecraft.Scripts.Presentation.UI.Hover;
+using FeltHat.Spirecraft.Scripts.Presentation.UI.Overlays;
 using Godot;
 using MegaCrit.Sts2.Core.CardSelection;
 using MegaCrit.Sts2.Core.Commands;
@@ -36,12 +38,18 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
 
     public partial class EnchantTableChoiceOverlay : Control, IOverlayScreen, IScreenContext
     {
-        private const string LapisIconPath = "res://images/ui/topbar/lapis_lazuli.png";
-        private const string ThemeBasePath = "res://images/ui/theme/enchant_overlay/";
+        private const string LapisIconPath = "res://Assets/Images/UI/Topbar/lapis_lazuli.png";
+        private const string LapisIconLegacyPath = "res://images/ui/topbar/lapis_lazuli.png";
+        private const string ThemeBasePath = "res://Assets/Images/UI/Theme/enchant_overlay/";
+        private const string ThemeBaseLegacyPath = "res://images/ui/theme/enchant_overlay/";
         private const string CardSlotThemePath = ThemeBasePath + "card_slot_frame.png";
+        private const string CardSlotThemeLegacyPath = ThemeBaseLegacyPath + "card_slot_frame.png";
         private const string LapisSlotThemePath = ThemeBasePath + "lapis_slot_frame.png";
+        private const string LapisSlotThemeLegacyPath = ThemeBaseLegacyPath + "lapis_slot_frame.png";
         private const string OptionSlotThemePath = ThemeBasePath + "option_slot_frame.png";
+        private const string OptionSlotThemeLegacyPath = ThemeBaseLegacyPath + "option_slot_frame.png";
         private const string OptionSlotDisabledThemePath = ThemeBasePath + "option_slot_frame_disabled.png";
+        private const string OptionSlotDisabledThemeLegacyPath = ThemeBaseLegacyPath + "option_slot_frame_disabled.png";
 
         // 九宫格切片参数。
         private const int CardSliceLeft = 7;
@@ -85,11 +93,7 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
         private readonly Button[] _optionButtons = new Button[3];
         private readonly PanelContainer[] _optionFrames = new PanelContainer[3];
         private ulong _lapisHoverRequestId;
-        private CanvasLayer _lapisHoverLayer;
-        private PanelContainer _lapisHoverPanel;
-        private Label _lapisHoverTitle;
-        private Label _lapisHoverDesc;
-        private Control _lapisHoverOwner;
+        private HoverTipPresenter _lapisHoverPresenter;
         private bool _reopenMapOnClose;
 
         public NetScreenType ScreenType => NetScreenType.CardSelection;
@@ -109,22 +113,11 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
 
             try
             {
-                bool wasMapOpen = NMapScreen.Instance?.IsOpen == true;
-                if (wasMapOpen)
-                {
-                    NMapScreen.Instance.Close(animateOut: false);
-                }
+                bool wasMapOpen = BaseOverlayController.CloseMapIfOpen();
 
                 EnchantTableChoiceOverlay overlay = new EnchantTableChoiceOverlay(owner, lapisAmount);
                 overlay._reopenMapOnClose = wasMapOpen;
-                if (NOverlayStack.Instance != null)
-                {
-                    NOverlayStack.Instance.Push(overlay);
-                }
-                else
-                {
-                    NRun.Instance?.GlobalUi.AddChildSafely(overlay);
-                }
+                BaseOverlayController.PushOverlay(overlay);
                 return await overlay._completion.Task;
             }
             finally
@@ -173,11 +166,8 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
                 _previewCardNode.QueueFreeSafely();
             }
 
-            if (_lapisHoverLayer != null && GodotObject.IsInstanceValid(_lapisHoverLayer))
-            {
-                _lapisHoverLayer.QueueFree();
-                _lapisHoverLayer = null;
-            }
+            _lapisHoverPresenter?.Dispose();
+            _lapisHoverPresenter = null;
         }
 
         public override void _Process(double delta)
@@ -309,9 +299,10 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
                 StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
                 MouseFilter = MouseFilterEnum.Stop
             };
-            _lapisTexture = ResourceLoader.Exists(LapisIconPath) ? ResourceLoader.Load<Texture2D>(LapisIconPath) : null;
+            _lapisTexture = TryLoadTexture(LapisIconPath, LapisIconLegacyPath);
             string lapisHoverPath = ToHoverPath(LapisIconPath);
-            _lapisHoverTexture = ResourceLoader.Exists(lapisHoverPath) ? ResourceLoader.Load<Texture2D>(lapisHoverPath) : _lapisTexture;
+            string lapisHoverLegacyPath = ToHoverPath(LapisIconLegacyPath);
+            _lapisHoverTexture = TryLoadTexture(lapisHoverPath, lapisHoverLegacyPath) ?? _lapisTexture;
             _lapisIconNode.Texture = _lapisTexture;
             _lapisIconNode.Position = new Vector2(2f, 2f);
             _lapisIconNode.MouseEntered += OnLapisMouseEntered;
@@ -403,6 +394,7 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
         {
             return CreateNinePatchOrFallback(
                 CardSlotThemePath,
+                CardSlotThemeLegacyPath,
                 CardSliceLeft,
                 CardSliceTop,
                 CardSliceRight,
@@ -414,6 +406,7 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
         {
             return CreateNinePatchOrFallback(
                 LapisSlotThemePath,
+                LapisSlotThemeLegacyPath,
                 LapisSliceLeft,
                 LapisSliceTop,
                 LapisSliceRight,
@@ -425,6 +418,7 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
         {
             return CreateNinePatchOrFallback(
                 OptionSlotThemePath,
+                OptionSlotThemeLegacyPath,
                 OptionSliceLeft,
                 OptionSliceTop,
                 OptionSliceRight,
@@ -436,6 +430,7 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
         {
             return CreateNinePatchOrFallback(
                 OptionSlotDisabledThemePath,
+                OptionSlotDisabledThemeLegacyPath,
                 OptionSliceLeft,
                 OptionSliceTop,
                 OptionSliceRight,
@@ -445,27 +440,25 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
 
         private static StyleBox CreateNinePatchOrFallback(
             string texturePath,
+            string legacyTexturePath,
             int marginLeft,
             int marginTop,
             int marginRight,
             int marginBottom,
             Color fallbackBg)
         {
-            if (!string.IsNullOrEmpty(texturePath) && ResourceLoader.Exists(texturePath))
+            Texture2D tex = TryLoadTexture(texturePath, legacyTexturePath);
+            if (tex != null)
             {
-                Texture2D tex = ResourceLoader.Load<Texture2D>(texturePath);
-                if (tex != null)
+                return new StyleBoxTexture
                 {
-                    return new StyleBoxTexture
-                    {
-                        Texture = tex,
-                        TextureMarginLeft = marginLeft,
-                        TextureMarginTop = marginTop,
-                        TextureMarginRight = marginRight,
-                        TextureMarginBottom = marginBottom,
-                        DrawCenter = true
-                    };
-                }
+                    Texture = tex,
+                    TextureMarginLeft = marginLeft,
+                    TextureMarginTop = marginTop,
+                    TextureMarginRight = marginRight,
+                    TextureMarginBottom = marginBottom,
+                    DrawCenter = true
+                };
             }
 
             return new StyleBoxFlat
@@ -477,6 +470,30 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
                 BorderWidthRight = 2,
                 BorderWidthBottom = 2
             };
+        }
+
+        private static Texture2D TryLoadTexture(params string[] paths)
+        {
+            if (paths == null)
+            {
+                return null;
+            }
+
+            foreach (string path in paths)
+            {
+                if (string.IsNullOrEmpty(path) || !ResourceLoader.Exists(path))
+                {
+                    continue;
+                }
+
+                Texture2D tex = ResourceLoader.Load<Texture2D>(path);
+                if (tex != null)
+                {
+                    return tex;
+                }
+            }
+
+            return null;
         }
 
         private static void ApplyOptionTextOnlyButtonStyle(Button button)
@@ -611,24 +628,7 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
                 UiLog("RefreshSelectedCardUi: NCard.Create returned null");
                 return;
             }
-
-            _previewCardNode.Model = _selectedCard;
-            _previewCardNode.Visibility = ModelVisibility.Visible;
-            _previewCardNode.MouseFilter = MouseFilterEnum.Ignore;
-            _previewCardNode.SetPretendCardCanBePlayed(true);
-            _previewCardNode.UpdateVisuals(PileType.None, CardPreviewMode.Normal);
-            _cardSlotHost.AddChildSafely(_previewCardNode);
-            _previewCardNode.TopLevel = false;
-            _previewCardNode.SetAnchorsPreset(LayoutPreset.TopLeft);
-            _previewCardNode.OffsetLeft = 0f;
-            _previewCardNode.OffsetTop = 0f;
-            _previewCardNode.OffsetRight = 0f;
-            _previewCardNode.OffsetBottom = 0f;
-            _previewCardNode.Size = NCard.defaultSize;
-            _previewCardNode.Scale = Vector2.One;
-            _previewCardNode.PivotOffset = Vector2.Zero;
-            _previewCardNode.Rotation = 0f;
-            _previewCardNode.Modulate = Colors.White;
+            _previewCardNode = CardPreviewPresenter.BuildPreviewNode(_selectedCard, _cardSlotHost);
             LayoutPreviewCardNode();
             CallDeferred(MethodName.LayoutPreviewCardNode);
         }
@@ -646,25 +646,15 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
                 return;
             }
 
-            Vector2 cardSize = _previewCardNode.Size;
-            if (cardSize.X <= 0f || cardSize.Y <= 0f)
-            {
-                cardSize = NCard.defaultSize;
-            }
-
-            float scaleByHost = Mathf.Min(hostSize.X / cardSize.X, hostSize.Y / cardSize.Y);
-            float scale = Mathf.Min(TargetCardScale, scaleByHost);
-            scale = Mathf.Max(0.1f, scale * 0.98f);
-            _previewCardNode.Scale = Vector2.One * scale;
-            _previewCardNode.PivotOffset = cardSize * 0.5f;
-
-            Vector2 scaled = cardSize * scale;
-            Vector2 hostCenter = hostSize * 0.5f;
-            _previewCardNode.Position = new Vector2(
-                Mathf.Floor(hostCenter.X + PreviewOffsetX),
-                Mathf.Floor(hostCenter.Y + PreviewOffsetY));
+            CardPreviewPresenter.LayoutCentered(
+                _previewCardNode,
+                _cardSlotHost,
+                TargetCardScale,
+                new Vector2(PreviewOffsetX, PreviewOffsetY));
+            Vector2 cardSize = _previewCardNode.Size.X > 0f && _previewCardNode.Size.Y > 0f ? _previewCardNode.Size : NCard.defaultSize;
+            Vector2 scaled = cardSize * _previewCardNode.Scale;
             Rect2 hostRect = _cardSlotHost.GetGlobalRect();
-            UiLog($"LayoutCard host={hostRect.Position}/{hostRect.Size} cardBase={cardSize} scale={scale:F3} final={scaled} localPos(center)={_previewCardNode.Position} pivot={_previewCardNode.PivotOffset} globalPos={_previewCardNode.GlobalPosition} topLevel={_previewCardNode.TopLevel}");
+            UiLog($"LayoutCard host={hostRect.Position}/{hostRect.Size} cardBase={cardSize} scale={_previewCardNode.Scale.X:F3} final={scaled} localPos(center)={_previewCardNode.Position} pivot={_previewCardNode.PivotOffset} globalPos={_previewCardNode.GlobalPosition} topLevel={_previewCardNode.TopLevel}");
         }
 
         private static Vector2 GetTargetCardHostSize()
@@ -818,23 +808,7 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
 
         private void ApplyViewportBounds()
         {
-            Rect2 viewportRect = GetViewportRect();
-            Position = viewportRect.Position;
-            Size = viewportRect.Size;
-            SetAnchorsPreset(LayoutPreset.FullRect);
-            OffsetLeft = 0f;
-            OffsetTop = 0f;
-            OffsetRight = 0f;
-            OffsetBottom = 0f;
-
-            if (_centerRoot != null)
-            {
-                _centerRoot.SetAnchorsPreset(LayoutPreset.FullRect);
-                _centerRoot.OffsetLeft = 0f;
-                _centerRoot.OffsetTop = 0f;
-                _centerRoot.OffsetRight = 0f;
-                _centerRoot.OffsetBottom = 0f;
-            }
+            BaseOverlayController.ApplyViewportBounds(this, _centerRoot);
         }
 
         private static void ShowChoiceHoverTips(Control owner, EnchantmentModel previewEnchantment)
@@ -892,49 +866,17 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
 
         private void BuildLapisHoverUi()
         {
-            _lapisHoverLayer = new CanvasLayer
-            {
-                Name = "SpirecraftEnchantHoverLayer",
-                Layer = 64
-            };
-            GetTree()?.Root?.AddChild(_lapisHoverLayer);
-
-            _lapisHoverPanel = new PanelContainer
-            {
-                Name = "SpirecraftEnchantLapisHover",
-                Visible = false,
-                MouseFilter = MouseFilterEnum.Ignore
-            };
-            _lapisHoverPanel.AddThemeStyleboxOverride("panel", SpirecraftTheme.CreateBackpackHoverTipStyle());
-
-            MarginContainer margin = new MarginContainer();
-            margin.AddThemeConstantOverride("margin_left", 5);
-            margin.AddThemeConstantOverride("margin_top", 5);
-            margin.AddThemeConstantOverride("margin_right", 5);
-            margin.AddThemeConstantOverride("margin_bottom", 5);
-            _lapisHoverPanel.AddChild(margin);
-
-            VBoxContainer box = new VBoxContainer();
-            box.AddThemeConstantOverride("separation", 4);
-            margin.AddChild(box);
-
-            _lapisHoverTitle = new Label { MouseFilter = MouseFilterEnum.Ignore };
-            SpirecraftTheme.ApplyTitleLabel(_lapisHoverTitle);
-            _lapisHoverTitle.AddThemeFontSizeOverride("font_size", 16);
-            _lapisHoverTitle.AddThemeColorOverride("font_color", Colors.White);
-
-            _lapisHoverDesc = new Label
-            {
-                MouseFilter = MouseFilterEnum.Ignore,
-                AutowrapMode = TextServer.AutowrapMode.Off
-            };
-            SpirecraftTheme.ApplyBodyLabel(_lapisHoverDesc);
-            _lapisHoverDesc.AddThemeFontSizeOverride("font_size", 14);
-            _lapisHoverDesc.AddThemeColorOverride("font_color", Colors.WhiteSmoke);
-
-            box.AddChild(_lapisHoverTitle);
-            box.AddChild(_lapisHoverDesc);
-            _lapisHoverLayer?.AddChild(_lapisHoverPanel);
+            _lapisHoverPresenter?.Dispose();
+            _lapisHoverPresenter = new HoverTipPresenter(
+                this,
+                "SpirecraftEnchantHoverLayer",
+                64,
+                "SpirecraftEnchantLapisHover",
+                SpirecraftTheme.CreateBackpackHoverTipStyle(),
+                Colors.White,
+                16,
+                Colors.WhiteSmoke,
+                14);
         }
 
         private void RequestLapisHover(Control owner, string title, string description)
@@ -945,101 +887,27 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
                 return;
             }
 
-            ulong requestId = _lapisHoverRequestId;
-            TaskHelper.RunSafely(ShowLapisHoverDelayedAsync(requestId, owner, title, description));
-        }
-
-        private async Task ShowLapisHoverDelayedAsync(ulong requestId, Control owner, string title, string description)
-        {
-            SceneTree tree = GetTree();
-            if (tree == null)
-            {
-                return;
-            }
-
-            await ToSignal(tree.CreateTimer(HoverTipDelaySeconds), SceneTreeTimer.SignalName.Timeout);
-            if (requestId != _lapisHoverRequestId || owner == null || !GodotObject.IsInstanceValid(owner))
-            {
-                return;
-            }
-
-            Vector2 mousePos = GetViewport().GetMousePosition();
-            if (!owner.GetGlobalRect().HasPoint(mousePos))
-            {
-                return;
-            }
-
-            ShowLapisHover(owner, title, description);
-        }
-
-        private void ShowLapisHover(Control owner, string title, string description)
-        {
-            if (_lapisHoverPanel == null || !GodotObject.IsInstanceValid(_lapisHoverPanel) || owner == null)
-            {
-                return;
-            }
-
-            _lapisHoverOwner = owner;
-            _lapisHoverTitle.Text = title ?? string.Empty;
-            _lapisHoverDesc.Text = description ?? string.Empty;
-            _lapisHoverPanel.Visible = true;
-            UpdateLapisHoverPosition();
+            _lapisHoverPresenter?.Request(owner, title, description, HoverTipDelaySeconds, suppress: false);
         }
 
         private void HideLapisHover(Control owner)
         {
-            if (owner == null || _lapisHoverOwner != owner)
+            if (owner == null)
             {
                 return;
             }
-
-            _lapisHoverOwner = null;
-            if (_lapisHoverPanel != null)
-            {
-                _lapisHoverPanel.Visible = false;
-            }
+            _lapisHoverPresenter?.Hide(owner);
         }
 
         private void CancelPendingLapisHover()
         {
             _lapisHoverRequestId++;
+            _lapisHoverPresenter?.CancelPending();
         }
 
         private void UpdateLapisHoverPosition()
         {
-            if (_lapisHoverPanel == null || !_lapisHoverPanel.Visible || _lapisHoverOwner == null || !GodotObject.IsInstanceValid(_lapisHoverOwner))
-            {
-                return;
-            }
-
-            Vector2 mousePos = GetViewport().GetMousePosition();
-            if (!_lapisHoverOwner.GetGlobalRect().HasPoint(mousePos))
-            {
-                _lapisHoverOwner = null;
-                _lapisHoverPanel.Visible = false;
-                return;
-            }
-
-            Rect2 r = _lapisHoverOwner.GetGlobalRect();
-            Vector2 anchor = r.End + new Vector2(14f, 6f);
-            _lapisHoverPanel.ResetSize();
-            Vector2 size = _lapisHoverPanel.Size;
-            Vector2 vp = GetViewportRect().Size;
-
-            float x = anchor.X;
-            float y = anchor.Y;
-            if (x + size.X > vp.X - 8f)
-            {
-                x = r.Position.X - size.X - 10f;
-            }
-            if (y + size.Y > vp.Y - 8f)
-            {
-                y = vp.Y - size.Y - 8f;
-            }
-            if (x < 8f) x = 8f;
-            if (y < 8f) y = 8f;
-
-            _lapisHoverPanel.GlobalPosition = new Vector2(x, y);
+            _lapisHoverPresenter?.UpdatePosition();
         }
 
         private static string ToHoverPath(string path)
@@ -1119,10 +987,7 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
 
         public void AfterOverlayClosed()
         {
-            if (_reopenMapOnClose && NMapScreen.Instance != null && !NMapScreen.Instance.IsOpen)
-            {
-                NMapScreen.Instance.Open(isOpenedFromTopBar: true);
-            }
+            BaseOverlayController.ReopenMapIfNeeded(_reopenMapOnClose);
             this.QueueFreeSafely();
         }
 
@@ -1138,14 +1003,7 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
 
         private void CloseOverlay()
         {
-            if (NOverlayStack.Instance != null)
-            {
-                NOverlayStack.Instance.Remove(this);
-            }
-            else
-            {
-                this.QueueFreeSafely();
-            }
+            BaseOverlayController.CloseOverlay(this);
         }
 
         private static void UiLog(string msg)

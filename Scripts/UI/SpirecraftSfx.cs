@@ -10,33 +10,31 @@ namespace FeltHat.Spirecraft.Scripts.UI
     /// </summary>
     public static class SpirecraftSfx
     {
-        public const string EnchantCompletePath = "res://audio/spirecraft/enchant_complete.ogg";
-        public const string ForgeCompletePath = "res://audio/spirecraft/forge_complete.ogg";
-        public const string DisenchantCompletePath = "res://audio/spirecraft/disenchant_complete.ogg";
+        public const string EnchantCompletePath = "res://Assets/Audio/Sfx/enchant_complete.ogg";
+        public const string ForgeCompletePath = "res://Assets/Audio/Sfx/forge_complete.ogg";
+        public const string DisenchantCompletePath = "res://Assets/Audio/Sfx/disenchant_complete.ogg";
+        public const string EnchantCompleteLegacyPath = "res://audio/spirecraft/enchant_complete.ogg";
+        public const string ForgeCompleteLegacyPath = "res://audio/spirecraft/forge_complete.ogg";
+        public const string DisenchantCompleteLegacyPath = "res://audio/spirecraft/disenchant_complete.ogg";
 
         public static void PlayEnchantComplete()
         {
-            PlayOneShot(EnchantCompletePath);
+            PlayOneShot(EnchantCompletePath, EnchantCompleteLegacyPath);
         }
 
         public static void PlayForgeComplete()
         {
-            PlayOneShot(ForgeCompletePath);
+            PlayOneShot(ForgeCompletePath, ForgeCompleteLegacyPath);
         }
 
         public static void PlayDisenchantComplete()
         {
-            PlayOneShot(DisenchantCompletePath);
+            PlayOneShot(DisenchantCompletePath, DisenchantCompleteLegacyPath);
         }
 
-        private static void PlayOneShot(string resourcePath)
+        private static void PlayOneShot(params string[] resourcePaths)
         {
-            if (string.IsNullOrEmpty(resourcePath) || !ResourceLoader.Exists(resourcePath))
-            {
-                return;
-            }
-
-            AudioStream stream = ResourceLoader.Load<AudioStream>(resourcePath);
+            AudioStream stream = TryLoadStream(resourcePaths);
             if (stream == null)
             {
                 return;
@@ -66,6 +64,30 @@ namespace FeltHat.Spirecraft.Scripts.UI
             };
 
             player.Play();
+        }
+
+        private static AudioStream TryLoadStream(params string[] resourcePaths)
+        {
+            if (resourcePaths == null)
+            {
+                return null;
+            }
+
+            foreach (string resourcePath in resourcePaths)
+            {
+                if (string.IsNullOrEmpty(resourcePath) || !ResourceLoader.Exists(resourcePath))
+                {
+                    continue;
+                }
+
+                AudioStream stream = ResourceLoader.Load<AudioStream>(resourcePath);
+                if (stream != null)
+                {
+                    return stream;
+                }
+            }
+
+            return null;
         }
     }
 }

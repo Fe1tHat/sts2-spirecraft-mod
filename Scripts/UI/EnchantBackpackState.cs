@@ -2,10 +2,7 @@
 using System.IO;
 using System.Text.Json;
 using Godot;
-using HarmonyLib;
 using MegaCrit.Sts2.Core.Map;
-using MegaCrit.Sts2.Core.Nodes;
-using MegaCrit.Sts2.Core.Runs;
 
 namespace FeltHat.Spirecraft.Scripts.UI
 {
@@ -269,23 +266,4 @@ namespace FeltHat.Spirecraft.Scripts.UI
         }
     }
 
-    [HarmonyPatch(typeof(RunManager), nameof(RunManager.EnterMapCoord))]
-    public static class EnchantBackpackStateCommitOnEnterMapCoordPatch
-    {
-        [HarmonyPrefix]
-        private static void Prefix(MapCoord coord)
-        {
-            EnchantBackpackState.CommitPendingForNextFloor(coord);
-        }
-    }
-
-    [HarmonyPatch(typeof(NGame), nameof(NGame.LoadRun))]
-    public static class EnchantBackpackStateReloadOnLoadRunPatch
-    {
-        [HarmonyPostfix]
-        private static void Postfix()
-        {
-            EnchantBackpackState.ReloadCommittedFromDiskAndClearPending();
-        }
-    }
 }

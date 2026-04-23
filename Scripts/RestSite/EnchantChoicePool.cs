@@ -3,13 +3,14 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using FeltHat.Spirecraft.Scripts.Application.Ports;
+using FeltHat.Spirecraft.Scripts.Domain.Rewards;
+using FeltHat.Spirecraft.Scripts.Infrastructure.Random;
 using FeltHat.Spirecraft.Scripts.Rewards;
-using HarmonyLib;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Models;
-using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves;
 
@@ -64,16 +65,16 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
 
             EnchantCardBucket bucket = BuildCacheBucket(card);
             int seed = ComposeDeterministicSeed(owner, bucket, sequenceIndex);
-            Random rng = new Random(seed);
+            IRngProvider rng = new DeterministicRngProvider(seed);
 
             List<EnchantChoice> offers = new(MaxOfferCount);
             List<EnchantmentDefinition> selectedDefs = new();
-            Dictionary<EnchantedBookKind, HashSet<int>> usedLevelsByKind = new();
+            Dictionary<string, HashSet<int>> usedLevelsByEnchantId = new();
 
             for (int slot = 1; slot <= MaxOfferCount; slot++)
             {
                 List<EnchantmentDefinition> eligibleUnique = candidates
-                    .Where(d => !selectedDefs.Any(s => s.Kind == d.Kind))
+                    .Where(d => !selectedDefs.Any(s => s.EnchantId == d.EnchantId))
                     .Where(d => EnchantmentRegistry.IsRarityAllowedInOfferSlot(d.Rarity, slot))
                     .ToList();
 
@@ -81,7 +82,7 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
                 if (eligibleUnique.Count == 0)
                 {
                     eligibleUnique = candidates
-                        .Where(d => !selectedDefs.Any(s => s.Kind == d.Kind))
+                        .Where(d => !selectedDefs.Any(s => s.EnchantId == d.EnchantId))
                         .ToList();
                 }
 
@@ -93,8 +94,8 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
                 EnchantmentDefinition picked = PickWeightedDeterministic(eligibleUnique, rng);
                 selectedDefs.Add(picked);
 
-                int level = RollLevelForSlot(rng, slot, picked.MinLevel, picked.MaxLevel);
-                usedLevelsByKind[picked.Kind] = new HashSet<int> { level };
+                int level = RewardRollPolicy.RollLevelForSlot(rng, slot, picked.MinLevel, picked.MaxLevel);
+                usedLevelsByEnchantId[picked.EnchantId] = new HashSet<int> { level };
                 offers.Add(new EnchantChoice(picked.CreateModel(), level, slot));
             }
 
@@ -106,19 +107,19 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
                     continue;
                 }
 
-                EnchantmentDefinition supplement = PickSupplementDefinition(selectedDefs, usedLevelsByKind, slot);
+                EnchantmentDefinition supplement = PickSupplementDefinition(selectedDefs, usedLevelsByEnchantId, slot);
                 if (supplement == null)
                 {
                     continue;
                 }
 
-                int supplementLevel = PickSupplementLevel(supplement, usedLevelsByKind[supplement.Kind]);
+                int supplementLevel = PickSupplementLevel(supplement, usedLevelsByEnchantId[supplement.EnchantId]);
                 if (supplementLevel <= 0)
                 {
                     continue;
                 }
 
-                usedLevelsByKind[supplement.Kind].Add(supplementLevel);
+                usedLevelsByEnchantId[supplement.EnchantId].Add(supplementLevel);
                 offers.Add(new EnchantChoice(supplement.CreateModel(), supplementLevel, slot));
             }
 
@@ -199,34 +200,9 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
             return owner.Deck.Cards.Any(card => EnchantmentRegistry.GetEnchantTableCandidates(card).Any());
         }
 
-        private static int RollLevelForSlot(Random rng, int slot, int minLevel, int maxLevel)
-        {
-            if (maxLevel <= minLevel)
-            {
-                return minLevel;
-            }
-
-            double roll = rng.NextDouble();
-            double skewed = slot switch
-            {
-                1 => Math.Pow(roll, 3.0d),
-                2 => roll,
-                _ => 1d - Math.Pow(1d - roll, 3.0d)
-            };
-
-            int range = maxLevel - minLevel + 1;
-            int offset = (int)Math.Floor(skewed * range);
-            if (offset >= range)
-            {
-                offset = range - 1;
-            }
-
-            return minLevel + offset;
-        }
-
         private static EnchantmentDefinition PickWeightedDeterministic(
             IReadOnlyList<EnchantmentDefinition> pool,
-            Random rng)
+            IRngProvider rng)
         {
             if (pool == null || pool.Count == 0)
             {
@@ -236,10 +212,10 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
             int totalWeight = pool.Sum(d => d.Weight);
             if (totalWeight <= 0)
             {
-                return pool[rng.Next(pool.Count)];
+                return pool[rng.Next(0, pool.Count)];
             }
 
-            int roll = rng.Next(totalWeight);
+            int roll = rng.Next(0, totalWeight);
             int acc = 0;
             foreach (EnchantmentDefinition d in pool)
             {
@@ -255,13 +231,13 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
 
         private static EnchantmentDefinition PickSupplementDefinition(
             List<EnchantmentDefinition> selectedDefs,
-            Dictionary<EnchantedBookKind, HashSet<int>> usedLevelsByKind,
+            Dictionary<string, HashSet<int>> usedLevelsByEnchantId,
             int slot)
         {
             return selectedDefs
                 .Where(d => EnchantmentRegistry.IsRarityAllowedInOfferSlot(d.Rarity, slot))
-                .Where(d => RemainingSupplementCount(d, usedLevelsByKind[d.Kind]) > 0)
-                .OrderByDescending(d => RemainingSupplementCount(d, usedLevelsByKind[d.Kind]))
+                .Where(d => RemainingSupplementCount(d, usedLevelsByEnchantId[d.EnchantId]) > 0)
+                .OrderByDescending(d => RemainingSupplementCount(d, usedLevelsByEnchantId[d.EnchantId]))
                 .ThenByDescending(d => d.MaxLevel)
                 .FirstOrDefault();
         }
@@ -315,13 +291,7 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
         private static int ComposeDeterministicSeed(Player owner, EnchantCardBucket bucket, int sequenceIndex)
         {
             uint runSeed = RunManager.Instance?.DebugOnlyGetState()?.Rng.Seed ?? 0u;
-            unchecked
-            {
-                int seed = (int)runSeed;
-                seed = (seed * 397) ^ ((int)bucket + 31);
-                seed = (seed * 397) ^ (sequenceIndex + 131);
-                return seed;
-            }
+            return DeterministicRngProvider.ComposeSeed(runSeed, (int)bucket, sequenceIndex);
         }
 
         private static int GetVisibleSequenceIndex()
@@ -432,23 +402,4 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
         }
     }
 
-    [HarmonyPatch(typeof(RunManager), nameof(RunManager.EnterMapCoord))]
-    public static class EnchantChoicePoolCommitOnEnterMapCoordPatch
-    {
-        [HarmonyPrefix]
-        private static void Prefix(MapCoord coord)
-        {
-            EnchantChoicePool.CommitPendingForNextFloor(coord);
-        }
-    }
-
-    [HarmonyPatch(typeof(NGame), nameof(NGame.LoadRun))]
-    public static class EnchantChoicePoolReloadOnLoadRunPatch
-    {
-        [HarmonyPostfix]
-        private static void Postfix()
-        {
-            EnchantChoicePool.ReloadCommittedFromDiskAndClearPending();
-        }
-    }
 }

@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Linq;
 using System.Threading.Tasks;
+using FeltHat.Spirecraft.Scripts.Presentation.UI.Overlays;
 using FeltHat.Spirecraft.Scripts.UI;
 using Godot;
 using MegaCrit.Sts2.Core.CardSelection;
@@ -13,7 +14,6 @@ using MegaCrit.Sts2.Core.Helpers;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.Cards;
-using MegaCrit.Sts2.Core.Nodes.Screens.Map;
 using MegaCrit.Sts2.Core.Nodes.Screens.Overlays;
 using MegaCrit.Sts2.Core.Nodes.Screens.ScreenContext;
 
@@ -21,10 +21,14 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
 {
     public partial class GrindstoneChoiceOverlay : Control, IOverlayScreen, IScreenContext
     {
-        private const string ThemeBasePath = "res://images/ui/theme/grindstone_overlay/";
+        private const string ThemeBasePath = "res://Assets/Images/UI/Theme/grindstone_overlay/";
+        private const string ThemeBaseLegacyPath = "res://images/ui/theme/grindstone_overlay/";
         private const string LeftSlotThemePath = ThemeBasePath + "left_slot_frame.png";
+        private const string LeftSlotThemeLegacyPath = ThemeBaseLegacyPath + "left_slot_frame.png";
         private const string RightSlotThemePath = ThemeBasePath + "right_slot_frame.png";
+        private const string RightSlotThemeLegacyPath = ThemeBaseLegacyPath + "right_slot_frame.png";
         private const string ArrowThemePath = ThemeBasePath + "left_to_right_arrow.png";
+        private const string ArrowThemeLegacyPath = ThemeBaseLegacyPath + "left_to_right_arrow.png";
 
         // 九宫格切片参数（单位像素）：后续你直接改这里。
         private const int LeftSliceLeft = 128;
@@ -77,22 +81,11 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
 
             try
             {
-                bool wasMapOpen = NMapScreen.Instance?.IsOpen == true;
-                if (wasMapOpen)
-                {
-                    NMapScreen.Instance.Close(animateOut: false);
-                }
+                bool wasMapOpen = BaseOverlayController.CloseMapIfOpen();
 
                 GrindstoneChoiceOverlay overlay = new GrindstoneChoiceOverlay(owner);
                 overlay._reopenMapOnClose = wasMapOpen;
-                if (NOverlayStack.Instance != null)
-                {
-                    NOverlayStack.Instance.Push(overlay);
-                }
-                else
-                {
-                    NRun.Instance?.GlobalUi.AddChildSafely(overlay);
-                }
+                BaseOverlayController.PushOverlay(overlay);
                 return await overlay._completion.Task;
             }
             finally
@@ -105,8 +98,11 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
         {
             BuildUi();
             ApplyViewportBounds();
-            Resized += ApplyViewportBounds;
-            CallDeferred(MethodName.ApplyViewportBounds);
+            Viewport viewport = GetViewport();
+            if (viewport != null)
+            {
+                viewport.SizeChanged += OnViewportSizeChanged;
+            }
             UiLog("Overlay.Ready");
         }
 
@@ -135,6 +131,12 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
             if (_rightPreview != null && GodotObject.IsInstanceValid(_rightPreview))
             {
                 _rightPreview.QueueFreeSafely();
+            }
+
+            Viewport viewport = GetViewport();
+            if (viewport != null)
+            {
+                viewport.SizeChanged -= OnViewportSizeChanged;
             }
         }
 
@@ -395,27 +397,18 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
 
         private void RefreshPreviewCards()
         {
-            if (_leftPreview != null && GodotObject.IsInstanceValid(_leftPreview))
-            {
-                _leftPreview.QueueFreeSafely();
-                _leftPreview = null;
-            }
-
-            if (_rightPreview != null && GodotObject.IsInstanceValid(_rightPreview))
-            {
-                _rightPreview.QueueFreeSafely();
-                _rightPreview = null;
-            }
+            CardPreviewPresenter.FreePreviewNode(ref _leftPreview);
+            CardPreviewPresenter.FreePreviewNode(ref _rightPreview);
 
             if (_selectedCard != null)
             {
-                _leftPreview = BuildPreviewNode(_selectedCard, _leftHost);
+                _leftPreview = CardPreviewPresenter.BuildPreviewNode(_selectedCard, _leftHost);
                 UiLog($"LeftPreview built={_leftPreview != null}");
             }
 
             if (_disenchantedPreviewModel != null)
             {
-                _rightPreview = BuildPreviewNode(_disenchantedPreviewModel, _rightHost);
+                _rightPreview = CardPreviewPresenter.BuildPreviewNode(_disenchantedPreviewModel, _rightHost);
                 UiLog($"RightPreview built={_rightPreview != null}");
             }
             else
@@ -425,36 +418,6 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
 
             LayoutPreviewCards();
             CallDeferred(MethodName.LayoutPreviewCards);
-        }
-
-        private static NCard BuildPreviewNode(CardModel model, Control host)
-        {
-            NCard node = NCard.Create(model);
-            if (node == null || host == null)
-            {
-                UiLog($"BuildPreviewNode failed nodeNull={node == null} hostNull={host == null}");
-                return null;
-            }
-
-            node.Model = model;
-            node.Visibility = ModelVisibility.Visible;
-            node.MouseFilter = MouseFilterEnum.Ignore;
-            node.SetPretendCardCanBePlayed(true);
-            node.UpdateVisuals(PileType.None, CardPreviewMode.Normal);
-            host.AddChildSafely(node);
-            host.MoveChild(node, host.GetChildCount() - 1);
-            node.TopLevel = false;
-            node.SetAnchorsPreset(LayoutPreset.TopLeft);
-            node.OffsetLeft = 0f;
-            node.OffsetTop = 0f;
-            node.OffsetRight = 0f;
-            node.OffsetBottom = 0f;
-            node.Size = NCard.defaultSize;
-            node.Scale = Vector2.One;
-            node.PivotOffset = Vector2.Zero;
-            node.Rotation = 0f;
-            node.Modulate = Colors.White;
-            return node;
         }
 
         private void LayoutPreviewCards()
@@ -477,21 +440,14 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
                 return;
             }
 
-            Vector2 cardSize = node.Size;
-            if (cardSize.X <= 0f || cardSize.Y <= 0f)
-            {
-                cardSize = NCard.defaultSize;
-            }
+            CardPreviewPresenter.LayoutCentered(
+                node,
+                host,
+                TargetCardScale,
+                new Vector2(PreviewOffsetX, PreviewOffsetY));
 
-            float scaleByHost = Mathf.Min(hostSize.X / cardSize.X, hostSize.Y / cardSize.Y);
-            float scale = Mathf.Min(TargetCardScale, scaleByHost);
-            scale = Mathf.Max(0.1f, scale * 0.98f);
-            node.Scale = Vector2.One * scale;
-            // 与附魔台展示逻辑保持一致：中心 pivot + 中心定位。
-            node.PivotOffset = cardSize * 0.5f;
-            Vector2 scaledSize = cardSize * scale;
-            Vector2 center = hostSize * 0.5f;
-            node.Position = new Vector2(Mathf.Floor(center.X + PreviewOffsetX), Mathf.Floor(center.Y + PreviewOffsetY));
+            Vector2 cardSize = node.Size.X > 0f && node.Size.Y > 0f ? node.Size : NCard.defaultSize;
+            Vector2 scaledSize = cardSize * node.Scale;
 
             Vector2 hostGlobal = host.GlobalPosition;
             Rect2 hostRect = new Rect2(hostGlobal, hostSize);
@@ -505,27 +461,24 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
             UiLog(
                 $"LayoutOne hostGlobal=({hostRect.Position.X:F1},{hostRect.Position.Y:F1}) hostSize=({hostRect.Size.X:F1},{hostRect.Size.Y:F1}) " +
                 $"cardGlobal=({cardRect.Position.X:F1},{cardRect.Position.Y:F1}) cardSizeScaled=({cardRect.Size.X:F1},{cardRect.Size.Y:F1}) " +
-                $"scale={scale:F3} localCenter=({center.X:F1},{center.Y:F1}) gaps(left={leftGap:F1},right={rightGap:F1},top={topGap:F1},bottom={bottomGap:F1})");
+                $"scale={node.Scale.X:F3} gaps(left={leftGap:F1},right={rightGap:F1},top={topGap:F1},bottom={bottomGap:F1})");
         }
 
         private static Control CreateArrowNode()
         {
-            if (ResourceLoader.Exists(ArrowThemePath))
+            Texture2D tex = TryLoadTexture(ArrowThemePath, ArrowThemeLegacyPath);
+            if (tex != null)
             {
-                Texture2D tex = ResourceLoader.Load<Texture2D>(ArrowThemePath);
-                if (tex != null)
+                TextureRect arrow = new TextureRect
                 {
-                    TextureRect arrow = new TextureRect
-                    {
-                        Texture = tex,
-                        CustomMinimumSize = new Vector2(96f, 96f),
-                        ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-                        StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
-                        SizeFlagsHorizontal = SizeFlags.ShrinkCenter,
-                        SizeFlagsVertical = SizeFlags.ShrinkCenter
-                    };
-                    return arrow;
-                }
+                    Texture = tex,
+                    CustomMinimumSize = new Vector2(96f, 96f),
+                    ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+                    StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+                    SizeFlagsHorizontal = SizeFlags.ShrinkCenter,
+                    SizeFlagsVertical = SizeFlags.ShrinkCenter
+                };
+                return arrow;
             }
 
             Label fallback = new Label
@@ -559,10 +512,7 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
 
         public void AfterOverlayClosed()
         {
-            if (_reopenMapOnClose && NMapScreen.Instance != null && !NMapScreen.Instance.IsOpen)
-            {
-                NMapScreen.Instance.Open(isOpenedFromTopBar: true);
-            }
+            BaseOverlayController.ReopenMapIfNeeded(_reopenMapOnClose);
             this.QueueFreeSafely();
         }
 
@@ -578,41 +528,19 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
 
         private void CloseOverlay()
         {
-            if (NOverlayStack.Instance != null)
-            {
-                NOverlayStack.Instance.Remove(this);
-            }
-            else
-            {
-                this.QueueFreeSafely();
-            }
+            BaseOverlayController.CloseOverlay(this);
         }
 
         private void ApplyViewportBounds()
         {
-            Rect2 viewportRect = GetViewportRect();
-            Position = viewportRect.Position;
-            Size = viewportRect.Size;
-            SetAnchorsPreset(LayoutPreset.FullRect);
-            OffsetLeft = 0f;
-            OffsetTop = 0f;
-            OffsetRight = 0f;
-            OffsetBottom = 0f;
-
-            if (_centerRoot != null)
-            {
-                _centerRoot.SetAnchorsPreset(LayoutPreset.FullRect);
-                _centerRoot.OffsetLeft = 0f;
-                _centerRoot.OffsetTop = 0f;
-                _centerRoot.OffsetRight = 0f;
-                _centerRoot.OffsetBottom = 0f;
-            }
+            BaseOverlayController.ApplyViewportBounds(this, _centerRoot);
         }
 
         private static StyleBox CreateLeftSlotStyle()
         {
             return CreateNinePatchOrFallback(
                 LeftSlotThemePath,
+                LeftSlotThemeLegacyPath,
                 LeftSliceLeft,
                 LeftSliceTop,
                 LeftSliceRight,
@@ -650,6 +578,7 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
         {
             return CreateNinePatchOrFallback(
                 RightSlotThemePath,
+                RightSlotThemeLegacyPath,
                 RightSliceLeft,
                 RightSliceTop,
                 RightSliceRight,
@@ -659,32 +588,30 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
 
         private static StyleBox CreateNinePatchOrFallback(
             string texturePath,
+            string legacyTexturePath,
             int marginLeft,
             int marginTop,
             int marginRight,
             int marginBottom,
             Color fallbackBg)
         {
-            if (!string.IsNullOrEmpty(texturePath) && ResourceLoader.Exists(texturePath))
+            Texture2D tex = TryLoadTexture(texturePath, legacyTexturePath);
+            if (tex != null)
             {
-                Texture2D tex = ResourceLoader.Load<Texture2D>(texturePath);
-                if (tex != null)
+                return new StyleBoxTexture
                 {
-                    return new StyleBoxTexture
-                    {
-                        Texture = tex,
-                        TextureMarginLeft = marginLeft,
-                        TextureMarginTop = marginTop,
-                        TextureMarginRight = marginRight,
-                        TextureMarginBottom = marginBottom,
-                        // 让 PanelContainer 的子节点直接落在九宫格内部中心区。
-                        ContentMarginLeft = Mathf.Max(0, marginLeft),
-                        ContentMarginTop = Mathf.Max(0, marginTop),
-                        ContentMarginRight = Mathf.Max(0, marginRight),
-                        ContentMarginBottom = Mathf.Max(0, marginBottom),
-                        DrawCenter = true
-                    };
-                }
+                    Texture = tex,
+                    TextureMarginLeft = marginLeft,
+                    TextureMarginTop = marginTop,
+                    TextureMarginRight = marginRight,
+                    TextureMarginBottom = marginBottom,
+                    // 让 PanelContainer 的子节点直接落在九宫格内部中心区。
+                    ContentMarginLeft = Mathf.Max(0, marginLeft),
+                    ContentMarginTop = Mathf.Max(0, marginTop),
+                    ContentMarginRight = Mathf.Max(0, marginRight),
+                    ContentMarginBottom = Mathf.Max(0, marginBottom),
+                    DrawCenter = true
+                };
             }
 
             return new StyleBoxFlat
@@ -698,11 +625,39 @@ namespace FeltHat.Spirecraft.Scripts.RestSite
             };
         }
 
+        private static Texture2D TryLoadTexture(params string[] paths)
+        {
+            if (paths == null)
+            {
+                return null;
+            }
+
+            foreach (string path in paths)
+            {
+                if (string.IsNullOrEmpty(path) || !ResourceLoader.Exists(path))
+                {
+                    continue;
+                }
+
+                Texture2D tex = ResourceLoader.Load<Texture2D>(path);
+                if (tex != null)
+                {
+                    return tex;
+                }
+            }
+
+            return null;
+        }
+
         private static void UiLog(string msg)
         {
             _ = msg;
         }
+
+        private void OnViewportSizeChanged()
+        {
+            ApplyViewportBounds();
+        }
     }
 }
-
 

@@ -7,7 +7,6 @@ namespace FeltHat.Spirecraft.Scripts
     [ModInitializer(nameof(Initialize))]
     public static class Initializer
     {
-        // 方法逻辑：Initialize。
         public static void Initialize()
         {
             Harmony harmony = new Harmony("felthat.spirecraft.enchantments");
@@ -17,4 +16,3 @@ namespace FeltHat.Spirecraft.Scripts
         }
     }
 }
-

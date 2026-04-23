@@ -16,7 +16,10 @@ namespace FeltHat.Spirecraft.Scripts.Rewards
 
     public sealed class EnchantmentDefinition
     {
-        public EnchantedBookKind Kind { get; }
+        public string EnchantId { get; }
+        public EnchantedBookKind? Kind { get; }
+        public bool SupportsBook => Kind.HasValue;
+        public bool IsExternal { get; }
         public string DisplayNameZh { get; }
         public EnchantmentRarityTier Rarity { get; }
         public IReadOnlySet<CardType> AllowedCardTypes { get; }
@@ -27,6 +30,7 @@ namespace FeltHat.Spirecraft.Scripts.Rewards
 
         public EnchantmentDefinition(
             EnchantedBookKind kind,
+            string enchantId,
             string displayNameZh,
             EnchantmentRarityTier rarity,
             IReadOnlySet<CardType> allowedCardTypes,
@@ -34,8 +38,35 @@ namespace FeltHat.Spirecraft.Scripts.Rewards
             int maxLevel,
             int weight,
             Func<EnchantmentModel> factory)
+            : this(
+                enchantId,
+                displayNameZh,
+                rarity,
+                allowedCardTypes,
+                minLevel,
+                maxLevel,
+                weight,
+                factory,
+                kind,
+                isExternal: false)
         {
+        }
+
+        public EnchantmentDefinition(
+            string enchantId,
+            string displayNameZh,
+            EnchantmentRarityTier rarity,
+            IReadOnlySet<CardType> allowedCardTypes,
+            int minLevel,
+            int maxLevel,
+            int weight,
+            Func<EnchantmentModel> factory,
+            EnchantedBookKind? kind = null,
+            bool isExternal = false)
+        {
+            EnchantId = string.IsNullOrWhiteSpace(enchantId) ? "unknown.enchant" : enchantId;
             Kind = kind;
+            IsExternal = isExternal;
             DisplayNameZh = displayNameZh;
             Rarity = rarity;
             AllowedCardTypes = allowedCardTypes;

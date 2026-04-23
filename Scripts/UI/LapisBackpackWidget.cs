@@ -1,6 +1,8 @@
 ﻿using System.Linq;
 using System.Threading.Tasks;
+using FeltHat.Spirecraft.Scripts.Application.Ports;
 using FeltHat.Spirecraft.Scripts.Currency;
+using FeltHat.Spirecraft.Scripts.Presentation.UI.Hover;
 using FeltHat.Spirecraft.Scripts.Rewards;
 using FeltHat.Spirecraft.Scripts.RestSite;
 using Godot;
@@ -24,15 +26,24 @@ namespace FeltHat.Spirecraft.Scripts.UI
 {
     public partial class LapisBackpackWidget : Control
     {
-        private const string BackpackIconPath = "res://images/ui/topbar/backpack.png";
-        private const string LapisIconPath = "res://images/ui/topbar/lapis_lazuli.png";
-        private const string EnchantButtonIconPath = "res://images/ui/topbar/enchantment_table.png";
-        private const string AnvilButtonIconPath = "res://images/ui/topbar/anvil.png";
-        private const string GrindstoneButtonIconPath = "res://images/ui/topbar/grindstone.png";
-        private const string EnchantedBookIconPath = "res://images/ui/topbar/enchanted_book.png";
-        private const string DiscardButtonNormalPath = "res://images/ui/theme/backpack_discard/button_normal.png";
-        private const string DiscardButtonHoverPath = "res://images/ui/theme/backpack_discard/button_hover.png";
-        private const string DiscardButtonPressedPath = "res://images/ui/theme/backpack_discard/button_pressed.png";
+        private const string BackpackIconPath = "res://Assets/Images/UI/Topbar/backpack.png";
+        private const string BackpackIconLegacyPath = "res://images/ui/topbar/backpack.png";
+        private const string LapisIconPath = "res://Assets/Images/UI/Topbar/lapis_lazuli.png";
+        private const string LapisIconLegacyPath = "res://images/ui/topbar/lapis_lazuli.png";
+        private const string EnchantButtonIconPath = "res://Assets/Images/UI/Topbar/enchantment_table.png";
+        private const string EnchantButtonIconLegacyPath = "res://images/ui/topbar/enchantment_table.png";
+        private const string AnvilButtonIconPath = "res://Assets/Images/UI/Topbar/anvil.png";
+        private const string AnvilButtonIconLegacyPath = "res://images/ui/topbar/anvil.png";
+        private const string GrindstoneButtonIconPath = "res://Assets/Images/UI/Topbar/grindstone.png";
+        private const string GrindstoneButtonIconLegacyPath = "res://images/ui/topbar/grindstone.png";
+        private const string EnchantedBookIconPath = "res://Assets/Images/UI/Topbar/enchanted_book.png";
+        private const string EnchantedBookIconLegacyPath = "res://images/ui/topbar/enchanted_book.png";
+        private const string DiscardButtonNormalPath = "res://Assets/Images/UI/Theme/backpack_discard/button_normal.png";
+        private const string DiscardButtonNormalLegacyPath = "res://images/ui/theme/backpack_discard/button_normal.png";
+        private const string DiscardButtonHoverPath = "res://Assets/Images/UI/Theme/backpack_discard/button_hover.png";
+        private const string DiscardButtonHoverLegacyPath = "res://images/ui/theme/backpack_discard/button_hover.png";
+        private const string DiscardButtonPressedPath = "res://Assets/Images/UI/Theme/backpack_discard/button_pressed.png";
+        private const string DiscardButtonPressedLegacyPath = "res://images/ui/theme/backpack_discard/button_pressed.png";
         private const double HoverTipDelaySeconds = 1.00;
         private TextureButton _toggleButton;
         private Texture2D _toggleTexture;
@@ -67,15 +78,14 @@ namespace FeltHat.Spirecraft.Scripts.UI
         private int _temporaryHideRefCount;
         private bool _panelVisibleBeforeTemporaryHide;
         private ulong _hoverRequestId;
-        private CanvasLayer _simpleHoverLayer;
-        private PanelContainer _simpleHoverPanel;
-        private Label _simpleHoverTitleLabel;
-        private Label _simpleHoverDescLabel;
-        private Control _simpleHoverOwner;
+        private HoverTipPresenter _simpleHoverPresenter;
         private bool _hiddenByUiContext;
+        // Phase 1 seam: reserved for service-based flow migration.
+        private ISpirecraftServiceProvider _serviceProvider;
 
         public override void _Ready()
         {
+            _serviceProvider = SpirecraftServiceProvider.Current;
             BuildUi();
             UpdateAmount(LapisCurrency.Amount);
             RefreshBookSlots();
@@ -104,11 +114,8 @@ namespace FeltHat.Spirecraft.Scripts.UI
                 _discardLayer = null;
             }
 
-            if (_simpleHoverLayer != null && GodotObject.IsInstanceValid(_simpleHoverLayer))
-            {
-                _simpleHoverLayer.QueueFree();
-                _simpleHoverLayer = null;
-            }
+            _simpleHoverPresenter?.Dispose();
+            _simpleHoverPresenter = null;
         }
 
         public override void _Input(InputEvent @event)
@@ -119,10 +126,10 @@ namespace FeltHat.Spirecraft.Scripts.UI
             }
 
             // ESC 优先级：模组子界面(OverlayStack) > 背包面板 > 原版菜单。
-            // 当背包打开且没有更高优先级叠层时，先关闭背包并拦截输入。
+            // 只要背包面板当前打开，就先关闭背包并拦截输入。
             if (@event is InputEventKey key && key.Pressed && !key.Echo && key.Keycode == Key.Escape)
             {
-                if (_panel != null && _panel.Visible && !HasHigherPriorityOverlayOpen())
+                if (_panel != null && _panel.Visible)
                 {
                     _panel.Visible = false;
                     CancelPendingHover();
@@ -211,8 +218,8 @@ namespace FeltHat.Spirecraft.Scripts.UI
                 FocusMode = FocusModeEnum.None,
             };
 
-            _toggleTexture = TryLoadTexture(BackpackIconPath);
-            _toggleHoverTexture = TryLoadTexture(ToHoverPath(BackpackIconPath)) ?? _toggleTexture;
+            _toggleTexture = TryLoadTexture(BackpackIconPath, BackpackIconLegacyPath);
+            _toggleHoverTexture = TryLoadTexture(ToHoverPath(BackpackIconPath), ToHoverPath(BackpackIconLegacyPath)) ?? _toggleTexture;
             if (_toggleTexture != null)
             {
                 _toggleButton.TextureNormal = _toggleTexture;
@@ -262,8 +269,8 @@ namespace FeltHat.Spirecraft.Scripts.UI
                 MouseFilter = MouseFilterEnum.Stop,
                 TooltipText = string.Empty,
             };
-            _lapisTexture = TryLoadTexture(LapisIconPath);
-            _lapisHoverTexture = TryLoadTexture(ToHoverPath(LapisIconPath));
+            _lapisTexture = TryLoadTexture(LapisIconPath, LapisIconLegacyPath);
+            _lapisHoverTexture = TryLoadTexture(ToHoverPath(LapisIconPath), ToHoverPath(LapisIconLegacyPath));
             _lapisIcon.Texture = _lapisTexture;
             _lapisIcon.MouseEntered += OnLapisMouseEntered;
             _lapisIcon.MouseExited += OnLapisMouseExited;
@@ -288,8 +295,9 @@ namespace FeltHat.Spirecraft.Scripts.UI
             bookRow.AddThemeConstantOverride("separation", 8);
             vbox.AddChild(bookRow);
 
-            _bookTexture = TryLoadTexture(EnchantedBookIconPath) ?? TryLoadTexture(EnchantButtonIconPath);
-            _bookHoverTexture = TryLoadTexture(ToHoverPath(EnchantedBookIconPath)) ?? _bookTexture;
+            _bookTexture = TryLoadTexture(EnchantedBookIconPath, EnchantedBookIconLegacyPath)
+                ?? TryLoadTexture(EnchantButtonIconPath, EnchantButtonIconLegacyPath);
+            _bookHoverTexture = TryLoadTexture(ToHoverPath(EnchantedBookIconPath), ToHoverPath(EnchantedBookIconLegacyPath)) ?? _bookTexture;
             _bookEmptyTexture = CreateGrayTexture(_bookTexture) ?? _bookTexture;
             _bookEmptyHoverTexture = CreateGrayTexture(_bookHoverTexture) ?? _bookHoverTexture ?? _bookEmptyTexture;
             for (int i = 0; i < _bookSlotButtons.Length; i++)
@@ -346,7 +354,7 @@ namespace FeltHat.Spirecraft.Scripts.UI
                 TooltipText = string.Empty,
                 FocusMode = FocusModeEnum.None
             };
-            ApplyButtonIcon(_enchantButton, EnchantButtonIconPath, EnchantButtonIconPath);
+            ApplyButtonIcon(_enchantButton, EnchantButtonIconPath, EnchantButtonIconLegacyPath, EnchantButtonIconPath, EnchantButtonIconLegacyPath);
             _enchantButton.MouseEntered += OnEnchantButtonMouseEntered;
             _enchantButton.MouseExited += OnEnchantButtonMouseExited;
             _enchantButton.Pressed += OnEnchantPressed;
@@ -358,7 +366,7 @@ namespace FeltHat.Spirecraft.Scripts.UI
                 TooltipText = string.Empty,
                 FocusMode = FocusModeEnum.None
             };
-            ApplyButtonIcon(_anvilButton, AnvilButtonIconPath, EnchantButtonIconPath);
+            ApplyButtonIcon(_anvilButton, AnvilButtonIconPath, AnvilButtonIconLegacyPath, EnchantButtonIconPath, EnchantButtonIconLegacyPath);
             _anvilButton.MouseEntered += OnAnvilButtonMouseEntered;
             _anvilButton.MouseExited += OnAnvilButtonMouseExited;
             _anvilButton.Pressed += OnAnvilPressed;
@@ -370,7 +378,7 @@ namespace FeltHat.Spirecraft.Scripts.UI
                 TooltipText = string.Empty,
                 FocusMode = FocusModeEnum.None
             };
-            ApplyButtonIcon(_grindstoneButton, GrindstoneButtonIconPath, EnchantButtonIconPath);
+            ApplyButtonIcon(_grindstoneButton, GrindstoneButtonIconPath, GrindstoneButtonIconLegacyPath, EnchantButtonIconPath, EnchantButtonIconLegacyPath);
             _grindstoneButton.MouseEntered += OnGrindstoneButtonMouseEntered;
             _grindstoneButton.MouseExited += OnGrindstoneButtonMouseExited;
             _grindstoneButton.Pressed += OnGrindstonePressed;
@@ -426,15 +434,16 @@ namespace FeltHat.Spirecraft.Scripts.UI
 
         public bool IsTemporarilyHidden => _temporaryHideRefCount > 0 || _hiddenByUiContext;
 
-        private void ApplyButtonIcon(TextureButton button, string primaryPath, string fallbackPath)
+        private void ApplyButtonIcon(TextureButton button, string primaryPath, string primaryLegacyPath, string fallbackPath, string fallbackLegacyPath)
         {
-            Texture2D icon = TryLoadTexture(primaryPath) ?? TryLoadTexture(fallbackPath);
+            Texture2D icon = TryLoadTexture(primaryPath, primaryLegacyPath) ?? TryLoadTexture(fallbackPath, fallbackLegacyPath);
             if (icon == null)
             {
                 return;
             }
 
-            Texture2D hoverIcon = TryLoadTexture(ToHoverPath(primaryPath)) ?? TryLoadTexture(ToHoverPath(fallbackPath));
+            Texture2D hoverIcon = TryLoadTexture(ToHoverPath(primaryPath), ToHoverPath(primaryLegacyPath))
+                ?? TryLoadTexture(ToHoverPath(fallbackPath), ToHoverPath(fallbackLegacyPath));
 
             button.TextureNormal = icon;
             button.TexturePressed = icon;
@@ -831,21 +840,9 @@ namespace FeltHat.Spirecraft.Scripts.UI
                     return;
                 }
 
-                var option = new EnchantRestSiteOption(player);
-                if (!option.IsEnabled)
+                if (_serviceProvider?.EnchantService != null)
                 {
-                    bool hasLapis = LapisCurrency.Amount > 0;
-                    bool hasEnchantableCard = EnchantChoicePool.CreateFullPool()
-                        .Any(enchantment => player.Deck.Cards.Any(card => enchantment.CanEnchant(card)));
-                    GD.Print($"[Spirecraft] Enchant flow disabled: lapis={LapisCurrency.Amount}, hasLapis={hasLapis}, hasEnchantableCard={hasEnchantableCard}");
-                    return;
-                }
-
-                bool applied = await option.OnSelect();
-                if (applied)
-                {
-                    await option.DoLocalPostSelectVfx();
-                    SpirecraftSfx.PlayEnchantComplete();
+                    await _serviceProvider.EnchantService.ExecuteAsync(player);
                 }
             }
             finally
@@ -890,31 +887,10 @@ namespace FeltHat.Spirecraft.Scripts.UI
                     return;
                 }
 
-                AnvilForgeChoiceResult result = await AnvilForgeChoiceOverlay.PickAsync(player);
-                if (result == null || result.Card == null || result.Choice == null)
+                if (_serviceProvider?.ForgeService != null)
                 {
-                    return;
+                    await _serviceProvider.ForgeService.ExecuteAsync(player);
                 }
-
-                if (!result.Choice.Enchantment.CanEnchant(result.Card))
-                {
-                    return;
-                }
-
-                if (!EnchantedBookInventory.TryConsume(result.Book))
-                {
-                    return;
-                }
-
-                CardCmd.Enchant(result.Choice.Enchantment.ToMutable(), result.Card, result.Choice.Amount);
-
-                NCardEnchantVfx vfx = NCardEnchantVfx.Create(result.Card);
-                if (vfx != null)
-                {
-                    NRun.Instance?.GlobalUi.CardPreviewContainer.AddChildSafely(vfx);
-                }
-
-                SpirecraftSfx.PlayForgeComplete();
             }
             finally
             {
@@ -958,14 +934,10 @@ namespace FeltHat.Spirecraft.Scripts.UI
                     return;
                 }
 
-                CardModel selectedCard = await GrindstoneChoiceOverlay.PickAsync(player);
-                if (selectedCard == null || selectedCard.Enchantment == null)
+                if (_serviceProvider?.DisenchantService != null)
                 {
-                    return;
+                    await _serviceProvider.DisenchantService.ExecuteAsync(player);
                 }
-
-                CardCmd.ClearEnchantment(selectedCard);
-                SpirecraftSfx.PlayDisenchantComplete();
             }
             finally
             {
@@ -977,14 +949,28 @@ namespace FeltHat.Spirecraft.Scripts.UI
             }
         }
 
-        private static Texture2D TryLoadTexture(string path)
+        private static Texture2D TryLoadTexture(params string[] paths)
         {
-            if (string.IsNullOrEmpty(path) || !ResourceLoader.Exists(path))
+            if (paths == null)
             {
                 return null;
             }
 
-            return ResourceLoader.Load<Texture2D>(path);
+            foreach (string path in paths)
+            {
+                if (string.IsNullOrEmpty(path) || !ResourceLoader.Exists(path))
+                {
+                    continue;
+                }
+
+                Texture2D tex = ResourceLoader.Load<Texture2D>(path);
+                if (tex != null)
+                {
+                    return tex;
+                }
+            }
+
+            return null;
         }
 
         private static StyleBox CreateHoverPanelStyle()
@@ -1001,15 +987,15 @@ namespace FeltHat.Spirecraft.Scripts.UI
 
             button.AddThemeColorOverride("font_color", Colors.White);
             button.AddThemeFontSizeOverride("font_size", 16);
-            button.AddThemeStyleboxOverride("normal", CreateDiscardButtonStyle(DiscardButtonNormalPath, new Color(0.55f, 0.16f, 0.16f, 1f)));
-            button.AddThemeStyleboxOverride("hover", CreateDiscardButtonStyle(DiscardButtonHoverPath, new Color(0.68f, 0.20f, 0.20f, 1f)));
-            button.AddThemeStyleboxOverride("pressed", CreateDiscardButtonStyle(DiscardButtonPressedPath, new Color(0.42f, 0.12f, 0.12f, 1f)));
-            button.AddThemeStyleboxOverride("disabled", CreateDiscardButtonStyle(string.Empty, new Color(0.35f, 0.35f, 0.35f, 1f)));
+            button.AddThemeStyleboxOverride("normal", CreateDiscardButtonStyle(DiscardButtonNormalPath, DiscardButtonNormalLegacyPath, new Color(0.55f, 0.16f, 0.16f, 1f)));
+            button.AddThemeStyleboxOverride("hover", CreateDiscardButtonStyle(DiscardButtonHoverPath, DiscardButtonHoverLegacyPath, new Color(0.68f, 0.20f, 0.20f, 1f)));
+            button.AddThemeStyleboxOverride("pressed", CreateDiscardButtonStyle(DiscardButtonPressedPath, DiscardButtonPressedLegacyPath, new Color(0.42f, 0.12f, 0.12f, 1f)));
+            button.AddThemeStyleboxOverride("disabled", CreateDiscardButtonStyle(string.Empty, string.Empty, new Color(0.35f, 0.35f, 0.35f, 1f)));
         }
 
-        private static StyleBox CreateDiscardButtonStyle(string texturePath, Color fallback)
+        private static StyleBox CreateDiscardButtonStyle(string texturePath, string legacyTexturePath, Color fallback)
         {
-            Texture2D tex = TryLoadTexture(texturePath);
+            Texture2D tex = TryLoadTexture(texturePath, legacyTexturePath);
             if (tex != null)
             {
                 return new StyleBoxTexture
@@ -1252,61 +1238,17 @@ namespace FeltHat.Spirecraft.Scripts.UI
 
         private void BuildLocalHoverTipUi()
         {
-            _simpleHoverLayer = new CanvasLayer
-            {
-                Name = "SpirecraftHoverLayer",
-                Layer = 64
-            };
-            GetTree()?.Root?.AddChild(_simpleHoverLayer);
-
-            _simpleHoverPanel = new PanelContainer
-            {
-                Name = "SpirecraftLocalHoverTip",
-                Visible = false,
-                TopLevel = false,
-                ZAsRelative = false,
-                ZIndex = 50000,
-                MouseFilter = MouseFilterEnum.Ignore
-            };
-            _simpleHoverPanel.AddThemeStyleboxOverride("panel", CreateHoverPanelStyle());
-
-            MarginContainer margin = new MarginContainer();
-            margin.AddThemeConstantOverride("margin_left", 5);
-            margin.AddThemeConstantOverride("margin_top", 5);
-            margin.AddThemeConstantOverride("margin_right", 5);
-            margin.AddThemeConstantOverride("margin_bottom", 5);
-            _simpleHoverPanel.AddChild(margin);
-
-            VBoxContainer box = new VBoxContainer();
-            box.AddThemeConstantOverride("separation", 4);
-            margin.AddChild(box);
-
-            _simpleHoverTitleLabel = new Label
-            {
-                AutowrapMode = TextServer.AutowrapMode.Off,
-                MouseFilter = MouseFilterEnum.Ignore
-            };
-            _simpleHoverTitleLabel.AddThemeColorOverride("font_color", Colors.White);
-            _simpleHoverTitleLabel.AddThemeFontSizeOverride("font_size", 16);
-
-            _simpleHoverDescLabel = new Label
-            {
-                AutowrapMode = TextServer.AutowrapMode.Off,
-                MouseFilter = MouseFilterEnum.Ignore
-            };
-            _simpleHoverDescLabel.AddThemeColorOverride("font_color", Colors.WhiteSmoke);
-            _simpleHoverDescLabel.AddThemeFontSizeOverride("font_size", 14);
-
-            box.AddChild(_simpleHoverTitleLabel);
-            box.AddChild(_simpleHoverDescLabel);
-            if (_simpleHoverLayer != null && GodotObject.IsInstanceValid(_simpleHoverLayer))
-            {
-                _simpleHoverLayer.AddChild(_simpleHoverPanel);
-            }
-            else
-            {
-                AddChild(_simpleHoverPanel);
-            }
+            _simpleHoverPresenter?.Dispose();
+            _simpleHoverPresenter = new HoverTipPresenter(
+                this,
+                "SpirecraftHoverLayer",
+                64,
+                "SpirecraftLocalHoverTip",
+                CreateHoverPanelStyle(),
+                Colors.White,
+                16,
+                Colors.WhiteSmoke,
+                14);
         }
 
         private void RequestSimpleHover(Control owner, string title, string description)
@@ -1358,6 +1300,7 @@ namespace FeltHat.Spirecraft.Scripts.UI
         private void CancelPendingHover()
         {
             _hoverRequestId++;
+            _simpleHoverPresenter?.CancelPending();
         }
 
         private void ShowSimpleHover(Control owner, string title, string description)
@@ -1368,20 +1311,7 @@ namespace FeltHat.Spirecraft.Scripts.UI
             }
 
             NHoverTipSet.Remove(owner);
-            if (_simpleHoverPanel == null || !GodotObject.IsInstanceValid(_simpleHoverPanel))
-            {
-                return;
-            }
-
-            _simpleHoverOwner = owner;
-            _simpleHoverTitleLabel.Text = title ?? string.Empty;
-            bool hasDescription = !string.IsNullOrWhiteSpace(description);
-            _simpleHoverDescLabel.Visible = hasDescription;
-            _simpleHoverDescLabel.Text = hasDescription ? description : string.Empty;
-            _simpleHoverPanel.Visible = true;
-            _simpleHoverPanel.ZAsRelative = false;
-            _simpleHoverPanel.ZIndex = 50000;
-            UpdateLocalHoverTipPosition();
+            _simpleHoverPresenter?.ShowNow(owner, title, description);
             UiLog($"ShowLocal owner={owner.Name} ownerPath={owner.GetPath()} ownerGlobal={owner.GlobalPosition} ownerSize={owner.Size}");
         }
 
@@ -1472,50 +1402,12 @@ namespace FeltHat.Spirecraft.Scripts.UI
             }
 
             NHoverTipSet.Remove(owner);
-            if (_simpleHoverOwner == owner)
-            {
-                _simpleHoverOwner = null;
-                if (_simpleHoverPanel != null)
-                {
-                    _simpleHoverPanel.Visible = false;
-                }
-            }
+            _simpleHoverPresenter?.Hide(owner);
         }
 
         private void UpdateLocalHoverTipPosition()
         {
-            if (_simpleHoverPanel == null || !_simpleHoverPanel.Visible || _simpleHoverOwner == null || !GodotObject.IsInstanceValid(_simpleHoverOwner))
-            {
-                return;
-            }
-
-            Vector2 mousePos = GetViewport().GetMousePosition();
-            if (!_simpleHoverOwner.GetGlobalRect().HasPoint(mousePos) || _dragging || IsTemporarilyHidden)
-            {
-                _simpleHoverOwner = null;
-                _simpleHoverPanel.Visible = false;
-                return;
-            }
-
-            Vector2 anchor = _simpleHoverOwner.GetGlobalRect().End + new Vector2(14f, 6f);
-            Vector2 viewportSize = GetViewportRect().Size;
-            _simpleHoverPanel.ResetSize();
-            Vector2 tipSize = _simpleHoverPanel.Size;
-
-            float x = anchor.X;
-            float y = anchor.Y;
-            if (x + tipSize.X > viewportSize.X - 8f)
-            {
-                x = _simpleHoverOwner.GetGlobalRect().Position.X - tipSize.X - 10f;
-            }
-            if (y + tipSize.Y > viewportSize.Y - 8f)
-            {
-                y = viewportSize.Y - tipSize.Y - 8f;
-            }
-            if (x < 8f) x = 8f;
-            if (y < 8f) y = 8f;
-
-            _simpleHoverPanel.GlobalPosition = new Vector2(x, y);
+            _simpleHoverPresenter?.UpdatePosition(suppress: _dragging || IsTemporarilyHidden);
         }
 
         private void ClearBackpackHoverTips()
@@ -1533,6 +1425,9 @@ namespace FeltHat.Spirecraft.Scripts.UI
         }
     }
 }
+
+
+
 
 
 

@@ -1,0 +1,19 @@
+{
+  "ENCHANTMENT_NODE.title": "\u65b9\u5757\u6784\u6210\u7684\u4e16\u754c\uff1f",
+  "ENCHANTMENT_NODE.pages.INITIAL.description": "\u4f60\u6765\u5230\u4e86\u4e00\u5904\u5947\u602a\u7684\u5730\u65b9\u3002\u4e34\u8d70\u65f6\uff0c\u4eba\u4eec\u51b3\u5b9a\u9001\u4f60\u4e00\u4ef6\u7eaa\u5ff5\u54c1\u3002",
+
+  "ENCHANTMENT_NODE.pages.INITIAL.options.GET_ANVIL.title": "\u62ff\u8d70\u94c1\u7827",
+  "ENCHANTMENT_NODE.pages.INITIAL.options.GET_ANVIL.description": "\u6d88\u8017\u4e00\u672c\u9644\u9b54\u4e66\uff0c\u4e3a\u5361\u724c\u9644\u9b54\u3002",
+  "ENCHANTMENT_NODE.pages.INITIAL.options.GET_RELIC.title": "\u62ff\u8d70\u9644\u9b54\u53f0",
+  "ENCHANTMENT_NODE.pages.INITIAL.options.GET_RELIC.description": "\u6d88\u8017\u9752\u91d1\u77f3\uff0c\u4e3a\u5361\u724c\u9644\u9b54\u3002",
+  "ENCHANTMENT_NODE.pages.INITIAL.options.GET_GRINDSTONE.title": "\u62ff\u8d70\u7802\u8f6e",
+  "ENCHANTMENT_NODE.pages.INITIAL.options.GET_GRINDSTONE.description": "\u6e05\u9664\u5361\u724c\u4e0a\u7684\u9644\u9b54\u3002",
+
+  "ENCHANTMENT_NODE.pages.GAIN_ANVIL.description": "\u4f60\u5c06\u94c1\u7827\u653e\u8fdb\u4e86\u80cc\u5305\u4e2d\u3002",
+  "ENCHANTMENT_NODE.pages.GAIN_RELIC.description": "\u4f60\u5c06\u9644\u9b54\u53f0\u653e\u8fdb\u4e86\u80cc\u5305\u4e2d\u3002",
+  "ENCHANTMENT_NODE.pages.GAIN_GRINDSTONE.description": "\u4f60\u5c06\u7802\u8f6e\u653e\u8fdb\u4e86\u80cc\u5305\u4e2d\u3002",
+
+  "ENCHANTMENT_NODE.pages.ALREADY_HAS_ANVIL.description": "\u4f60\u5df2\u7ecf\u62e5\u6709\u94c1\u7827\u4e86\u3002",
+  "ENCHANTMENT_NODE.pages.ALREADY_HAS_RELIC.description": "\u4f60\u5df2\u7ecf\u62e5\u6709\u9644\u9b54\u53f0\u4e86\u3002",
+  "ENCHANTMENT_NODE.pages.ALREADY_HAS_GRINDSTONE.description": "\u4f60\u5df2\u7ecf\u62e5\u6709\u7802\u8f6e\u4e86\u3002"
+}
